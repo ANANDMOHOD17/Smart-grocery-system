@@ -1,16 +1,5 @@
 import React, { useState } from 'react';
-import {
-  BarChart3,
-  TrendingUp,
-  Download,
-  Calendar,
-  DollarSign,
-  PieChart,
-  Package,
-  Layers,
-  ArrowUpRight,
-  Sparkles,
-} from 'lucide-react';
+import { Download } from 'lucide-react';
 import { Product, Sale, Category } from '../types';
 
 interface ReportsViewProps {
@@ -59,7 +48,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ products, sales, categ
     sale.items.forEach((item) => {
       if (!productSalesMap[item.product_id]) {
         productSalesMap[item.product_id] = {
-          name: item.product_name,
+          name: item.product_name || 'Unknown Product',
           quantity: 0,
           revenue: 0,
         };
@@ -88,23 +77,22 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ products, sales, categ
   };
 
   return (
-    <div id="reports-analytics-view" className="p-6 sm:p-8 space-y-6 bg-slate-50 min-h-screen">
+    <div id="reports-analytics-view" className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Financial & Sales Reports
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Store profitability analysis, category revenue share, and SQL aggregation summaries.
+          <h1 className="sg-page-title">Reports</h1>
+          <p className="text-[15px] text-[#565959] mt-1">
+            Store profitability, category revenue share, and top-selling items.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3 flex-wrap">
           <select
             value={reportRange}
             onChange={(e) => setReportRange(e.target.value as any)}
-            className="text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs cursor-pointer focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            aria-label="Report period"
+            className="min-h-[44px] text-[14px] font-semibold text-[#131921] bg-white border border-[#D5D9D9] rounded-[8px] px-3 py-2 cursor-pointer"
           >
             <option value="daily">Daily Summary</option>
             <option value="weekly">Weekly Summary</option>
@@ -114,10 +102,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ products, sales, categ
 
           <button
             id="btn-export-csv"
+            type="button"
             onClick={exportCSV}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
+            className="sg-btn-primary px-5 text-[14px] inline-flex items-center gap-2 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-4 h-4" />
             <span>Export CSV</span>
           </button>
         </div>
@@ -125,108 +114,111 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ products, sales, categ
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Gross Revenue</p>
-          <h3 className="text-xl font-bold text-slate-900 mt-1 font-mono">
+        <div className="sg-card p-5">
+          <p className="text-[13px] font-bold text-[#565959] uppercase tracking-wide">Gross Revenue</p>
+          <p className="text-[28px] font-bold text-[#131921] mt-1 font-mono">
             ${totalRevenue.toFixed(2)}
-          </h3>
-          <p className="text-[11px] text-green-600 font-semibold mt-1">
-            From {sales.length} completed transactions
+          </p>
+          <p className="text-[13px] text-[#067D62] font-semibold mt-1">
+            From {sales.length} transactions
           </p>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Cost of Goods (COGS)</p>
-          <h3 className="text-xl font-bold text-slate-900 mt-1 font-mono">
+        <div className="sg-card p-5">
+          <p className="text-[13px] font-bold text-[#565959] uppercase tracking-wide">Cost of Goods</p>
+          <p className="text-[28px] font-bold text-[#131921] mt-1 font-mono">
             ${totalCostOfGoods.toFixed(2)}
-          </h3>
-          <p className="text-[11px] text-slate-500 mt-1">Based on supplier purchase price</p>
+          </p>
+          <p className="text-[13px] text-[#565959] mt-1">Based on purchase cost</p>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Gross Profit</p>
-          <h3 className="text-xl font-bold text-green-600 mt-1 font-mono">
+        <div className="sg-card p-5">
+          <p className="text-[13px] font-bold text-[#565959] uppercase tracking-wide">Gross Profit</p>
+          <p className="text-[28px] font-bold text-[#067D62] mt-1 font-mono">
             +${grossProfit.toFixed(2)}
-          </h3>
-          <p className="text-[11px] text-green-600 font-semibold mt-1">Net profit after inventory costs</p>
+          </p>
+          <p className="text-[13px] text-[#067D62] font-semibold mt-1">Net after COGS</p>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Profit Margin</p>
-          <h3 className="text-xl font-bold text-indigo-600 mt-1 font-mono">
+        <div className="sg-card p-5">
+          <p className="text-[13px] font-bold text-[#565959] uppercase tracking-wide">Profit Margin</p>
+          <p className="text-[28px] font-bold text-[#131921] mt-1 font-mono">
             {profitMarginPercent.toFixed(1)}%
-          </h3>
-          <p className="text-[11px] text-indigo-600 font-semibold mt-1">Average retail markup</p>
+          </p>
+          <p className="text-[13px] text-[#565959] mt-1">Average retail markup</p>
         </div>
       </div>
 
-      {/* Grid: Category Revenue + Top Selling Items */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Category Revenue + Top Selling Products */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Category Share */}
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3.5">
-          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900">Revenue by Category</h3>
-            <span className="text-xs text-slate-400">3NF Department Analysis</span>
+        <section className="sg-card p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#D5D9D9]">
+            <h2 className="sg-section-title">Revenue by category</h2>
+            <span className="text-[13px] text-[#565959]">Department share</span>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3.5">
             {Object.entries(categoryRevenueMap).map(([catName, data]) => {
               const share = totalRevenue > 0 ? (data.revenue / totalRevenue) * 100 : 0;
               return (
-                <div key={catName} className="space-y-1 text-xs">
-                  <div className="flex justify-between font-medium">
-                    <span className="text-slate-800 font-semibold">{catName}</span>
-                    <span className="text-slate-900 font-mono text-[11px]">
+                <div key={catName} className="space-y-1.5 text-[14px]">
+                  <div className="flex justify-between font-semibold">
+                    <span className="text-[#131921]">{catName}</span>
+                    <span className="text-[#131921] font-mono">
                       ${data.revenue.toFixed(2)} ({share.toFixed(1)}%)
                     </span>
                   </div>
-                  <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                  <div className="w-full bg-[#EAEDED] h-2 rounded-full overflow-hidden">
                     <div
-                      className="bg-indigo-600 h-full rounded-full transition-all duration-500"
-                      style={{ width: `${Math.max(share, 3)}%` }}
+                      className="bg-[#FF9900] h-full rounded-full transition-all duration-500"
+                      style={{ width: `${data.revenue > 0 ? Math.max(share, 3) : 0}%` }}
                     />
                   </div>
                 </div>
               );
             })}
+
+            {Object.keys(categoryRevenueMap).length === 0 && (
+              <p className="text-[15px] text-[#565959] text-center py-8">
+                No category revenue recorded yet.
+              </p>
+            )}
           </div>
-        </div>
+        </section>
 
         {/* Top Selling Products */}
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3.5">
-          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900">Top Performing Products</h3>
-            <span className="text-xs text-slate-400">By Sales Volume</span>
+        <section className="sg-card p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#D5D9D9]">
+            <h2 className="sg-section-title">Top selling products</h2>
+            <span className="text-[13px] text-[#565959]">By revenue</span>
           </div>
 
-          <div className="space-y-2">
+          <div className="divide-y divide-[#D5D9D9]">
             {topSellingProducts.map((p, idx) => (
-              <div
-                key={idx}
-                className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between text-xs"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 font-bold flex items-center justify-center text-[10px]">
+              <div key={idx} className="py-3 flex items-center justify-between gap-3 text-[15px]">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-7 h-7 rounded-full bg-[#232F3E] text-white font-bold flex items-center justify-center text-[12px] flex-shrink-0">
                     #{idx + 1}
                   </span>
-                  <div>
-                    <h4 className="font-bold text-slate-800">{p.name}</h4>
-                    <p className="text-slate-400 text-[10px]">{p.quantity} units sold</p>
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#131921] truncate">{p.name}</p>
+                    <p className="text-[13px] text-[#565959]">{p.quantity} units sold</p>
                   </div>
                 </div>
-                <span className="font-bold text-slate-900 font-mono text-xs">
+                <span className="font-bold text-[#131921] font-mono flex-shrink-0">
                   ${p.revenue.toFixed(2)}
                 </span>
               </div>
             ))}
 
             {topSellingProducts.length === 0 && (
-              <p className="text-xs text-slate-400 text-center py-6">
+              <p className="text-[15px] text-[#565959] text-center py-8">
                 No products have been sold yet in this session.
               </p>
             )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

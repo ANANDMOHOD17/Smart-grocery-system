@@ -8,11 +8,7 @@ import {
   Package,
   QrCode,
   AlertTriangle,
-  CheckCircle2,
   X,
-  PlusCircle,
-  ArrowUpDown,
-  Filter,
 } from 'lucide-react';
 import { Product, Category, Supplier, UserRole } from '../types';
 
@@ -186,36 +182,35 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   return (
-    <div id="products-management-view" className="p-6 sm:p-8 space-y-6 bg-slate-50 min-h-screen">
-      {/* Header matching Image 3.png */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div id="products-management-view" className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Product Management
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Manage your store inventory, 3NF schema pricing, and supplier records.
+          <h1 className="sg-page-title">Products</h1>
+          <p className="text-[15px] text-[#565959] mt-1">
+            Manage store catalog, pricing, stock thresholds, and supplier links.
           </p>
         </div>
 
         {userRole === 'Admin' && (
           <button
             id="btn-add-new-product"
+            type="button"
             onClick={handleOpenAddModal}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
+            className="sg-btn-primary px-5 py-2 text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add New Product</span>
+            <Plus className="w-4 h-4" />
+            <span>Add new product</span>
           </button>
         )}
       </div>
 
-      {/* Filter and Search Bar (matching High Density) */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
-        <div className="flex flex-col md:flex-row items-center gap-3">
+      {/* Filter and Search Bar */}
+      <div className="sg-card p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
           {/* Search */}
           <div className="relative flex-1 w-full">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#565959] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="input-search-products"
               type="text"
@@ -225,7 +220,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 setCurrentPage(1);
               }}
               placeholder="Search products by title, SKU, or barcode..."
-              className="w-full pl-9 pr-4 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              aria-label="Search products"
+              className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-white border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921] placeholder-[#565959]"
             />
           </div>
 
@@ -239,7 +235,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 setCurrentPage(1);
               }}
               aria-label="Filter by Category"
-              className="w-full py-1.5 px-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+              className="w-full min-h-[44px] py-2 px-3 bg-white border border-[#D5D9D9] rounded-[8px] text-[14px] text-[#131921] font-semibold cursor-pointer"
             >
               <option value="All">All Categories</option>
               {categories.map((c) => (
@@ -260,7 +256,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 setCurrentPage(1);
               }}
               aria-label="Filter by Supplier"
-              className="w-full py-1.5 px-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+              className="w-full min-h-[44px] py-2 px-3 bg-white border border-[#D5D9D9] rounded-[8px] text-[14px] text-[#131921] font-semibold cursor-pointer"
             >
               <option value="All">All Suppliers</option>
               {suppliers.map((s) => (
@@ -274,30 +270,35 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           {/* More Filters Toggle */}
           <button
             id="btn-more-filters"
+            type="button"
             onClick={() => setShowMoreFilters(!showMoreFilters)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            className={`min-h-[44px] px-4 inline-flex items-center justify-center gap-2 rounded-full text-[14px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
               showMoreFilters || statusFilter !== 'All'
-                ? 'bg-indigo-50 text-indigo-700 border-indigo-200 font-semibold'
-                : 'text-slate-600 bg-white border-slate-200 hover:bg-slate-50'
+                ? 'bg-[#232F3E] text-white border-[#232F3E]'
+                : 'bg-white text-[#131921] border-[#D5D9D9] hover:bg-[#EAEDED]'
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>More Filters</span>
+            <SlidersHorizontal className="w-4 h-4" />
+            <span>More filters</span>
           </button>
         </div>
 
         {/* Expanded Filters */}
         {showMoreFilters && (
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3 text-xs">
-            <span className="font-semibold text-slate-500">Filter by Status:</span>
+          <div className="pt-3 border-t border-[#D5D9D9] flex flex-wrap items-center gap-2">
+            <span className="text-[14px] font-semibold text-[#565959] mr-1">Status:</span>
             {['All', 'In Stock', 'Low Stock', 'Out of Stock'].map((status) => (
               <button
                 key={status}
-                onClick={() => setStatusFilter(status)}
-                className={`px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                type="button"
+                onClick={() => {
+                  setStatusFilter(status);
+                  setCurrentPage(1);
+                }}
+                className={`min-h-[44px] px-4 rounded-full text-[14px] font-semibold border transition-colors cursor-pointer ${
                   statusFilter === status
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    ? 'bg-[#232F3E] text-white border-[#232F3E]'
+                    : 'bg-white text-[#131921] border-[#D5D9D9] hover:bg-[#EAEDED]'
                 }`}
               >
                 {status}
@@ -307,27 +308,24 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         )}
       </div>
 
-      {/* Table (matching High Density) */}
-      <div
-        id="products-table-card"
-        className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden"
-      >
+      {/* Table Card */}
+      <div id="products-table-card" className="sg-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+          <table className="w-full text-left text-[15px] text-[#131921] min-w-[880px]">
+            <thead className="bg-[#EAEDED]/60 border-b border-[#D5D9D9] text-[12px] font-bold text-[#565959] uppercase tracking-wider">
               <tr>
-                <th className="py-2.5 px-5">ID / SKU</th>
-                <th className="py-2.5 px-5">PRODUCT NAME</th>
-                <th className="py-2.5 px-5">CATEGORY</th>
-                <th className="py-2.5 px-5">SUPPLIER</th>
-                <th className="py-2.5 px-5">COST</th>
-                <th className="py-2.5 px-5">PRICE</th>
-                <th className="py-2.5 px-5">STOCK</th>
-                <th className="py-2.5 px-5">STATUS</th>
-                <th className="py-2.5 px-5 text-right">ACTIONS</th>
+                <th className="py-3 px-5">SKU</th>
+                <th className="py-3 px-5">Product Name</th>
+                <th className="py-3 px-5">Category</th>
+                <th className="py-3 px-5">Supplier</th>
+                <th className="py-3 px-5">Cost</th>
+                <th className="py-3 px-5">Price</th>
+                <th className="py-3 px-5">Stock</th>
+                <th className="py-3 px-5">Status</th>
+                <th className="py-3 px-5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-medium">
+            <tbody className="divide-y divide-[#D5D9D9]">
               {paginatedProducts.map((product) => {
                 const isOutOfStock = product.quantity === 0;
                 const isLowStock = product.quantity > 0 && product.quantity <= product.min_stock;
@@ -336,104 +334,94 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <tr
                     key={product.product_id}
                     id={`product-row-${product.product_id}`}
-                    className="hover:bg-slate-50 transition-colors"
+                    className="hover:bg-[#EAEDED]/40 transition-colors"
                   >
-                    {/* ID / SKU */}
-                    <td className="py-3 px-5 text-slate-500 font-mono">
+                    <td className="py-3.5 px-5 font-mono text-[14px] text-[#565959]">
                       #{product.sku}
                     </td>
 
-                    {/* Product Name */}
-                    <td className="py-3 px-5 font-semibold text-slate-900">
-                      <div>
-                        <span>{product.product_name}</span>
-                        {product.batch_number && (
-                          <span className="ml-2 text-[10px] text-slate-400 font-mono">
-                            [{product.batch_number}]
-                          </span>
-                        )}
-                      </div>
+                    <td className="py-3.5 px-5 font-semibold text-[#131921]">
+                      <span>{product.product_name}</span>
+                      {product.batch_number && (
+                        <span className="ml-2 text-[12px] text-[#565959] font-mono font-normal">
+                          [{product.batch_number}]
+                        </span>
+                      )}
                     </td>
 
-                    {/* Category */}
-                    <td className="py-3 px-5 text-slate-700">
-                      {product.category_name}
-                    </td>
+                    <td className="py-3.5 px-5 text-[#131921]">{product.category_name}</td>
+                    <td className="py-3.5 px-5 text-[#565959]">{product.supplier_name}</td>
 
-                    {/* Supplier */}
-                    <td className="py-3 px-5 text-slate-700">
-                      {product.supplier_name}
-                    </td>
-
-                    {/* Cost */}
-                    <td className="py-3 px-5 text-slate-500 font-mono">
+                    <td className="py-3.5 px-5 text-[#565959] font-mono">
                       ${product.purchase_price.toFixed(2)}
                     </td>
 
-                    {/* Selling Price */}
-                    <td className="py-3 px-5 text-slate-900 font-semibold font-mono">
+                    <td className="py-3.5 px-5 text-[#131921] font-bold font-mono">
                       ${product.selling_price.toFixed(2)}
                     </td>
 
-                    {/* Stock */}
-                    <td className="py-3 px-5">
+                    <td className="py-3.5 px-5">
                       <span
-                        className={`font-semibold ${
+                        className={`font-semibold font-mono ${
                           isOutOfStock
-                            ? 'text-rose-600 font-bold'
+                            ? 'text-[#B12704] font-bold'
                             : isLowStock
-                            ? 'text-amber-600 font-bold'
-                            : 'text-slate-800'
+                            ? 'text-[#8A4B08] font-bold'
+                            : 'text-[#131921]'
                         }`}
                       >
                         {product.quantity} {product.unit}
                       </span>
                     </td>
 
-                    {/* Status Badge */}
-                    <td className="py-3 px-5">
+                    <td className="py-3.5 px-5">
                       <span
-                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-[12px] font-bold uppercase ${
                           isOutOfStock
-                            ? 'bg-rose-50 text-rose-600 border border-rose-200'
+                            ? 'bg-[#FDF2F2] text-[#B12704] border border-[#F5C6CB]'
                             : isLowStock
-                            ? 'bg-amber-50 text-amber-600 border border-amber-200'
-                            : 'bg-green-100 text-green-700'
+                            ? 'bg-[#FDF6EC] text-[#8A4B08] border border-[#F3D9B1]'
+                            : 'bg-[#E6F4F1] text-[#067D62]'
                         }`}
                       >
                         {product.status}
                       </span>
                     </td>
 
-                    {/* Actions */}
-                    <td className="py-3 px-5 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="py-3.5 px-5 text-right">
+                      <div className="inline-flex items-center justify-end gap-1">
                         <button
+                          type="button"
                           onClick={() => setBarcodeModalProduct(product)}
-                          className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors cursor-pointer"
+                          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#565959] hover:text-[#007185] hover:bg-[#EAEDED] rounded-full transition-colors cursor-pointer"
                           title="View Barcode / SKU Label"
+                          aria-label={`View barcode for ${product.product_name}`}
                         >
-                          <QrCode className="w-3.5 h-3.5" />
+                          <QrCode className="w-4 h-4" />
                         </button>
                         {userRole === 'Admin' && (
                           <>
                             <button
+                              type="button"
                               onClick={() => handleOpenEditModal(product)}
-                              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#565959] hover:text-[#131921] hover:bg-[#EAEDED] rounded-full transition-colors cursor-pointer"
                               title="Edit Product"
+                              aria-label={`Edit ${product.product_name}`}
                             >
-                              <Edit2 className="w-3.5 h-3.5" />
+                              <Edit2 className="w-4 h-4" />
                             </button>
                             <button
+                              type="button"
                               onClick={() => {
                                 if (confirm(`Are you sure you want to delete "${product.product_name}"?`)) {
-                                onDeleteProduct(product.product_id);
-                              }
-                            }}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                                  onDeleteProduct(product.product_id);
+                                }
+                              }}
+                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#565959] hover:text-[#B12704] hover:bg-[#FDF2F2] rounded-full transition-colors cursor-pointer"
                               title="Delete Product"
+                              aria-label={`Delete ${product.product_name}`}
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           </>
                         )}
@@ -445,8 +433,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
               {paginatedProducts.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-400 text-xs">
-                    No products matched your search filter criteria.
+                  <td colSpan={9} className="py-12 px-5 text-center">
+                    <div className="space-y-1.5">
+                      <Package className="w-8 h-8 text-[#565959] mx-auto" />
+                      <p className="text-[15px] font-semibold text-[#131921]">
+                        No products found
+                      </p>
+                      <p className="text-[14px] text-[#565959]">
+                        No products matched your search or filter criteria.
+                      </p>
+                    </div>
                   </td>
                 </tr>
               )}
@@ -455,18 +451,25 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </div>
 
         {/* Pagination Footer */}
-        <div className="p-3.5 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+        <div className="p-4 border-t border-[#D5D9D9] flex flex-col sm:flex-row items-center justify-between gap-3 text-[14px] text-[#565959]">
           <div>
-            Showing {(currentPage - 1) * itemsPerPage + 1} to{' '}
-            {Math.min(currentPage * itemsPerPage, filteredProducts.length)} of{' '}
-            {filteredProducts.length} products
+            Showing{' '}
+            <strong className="text-[#131921]">
+              {filteredProducts.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}
+            </strong>{' '}
+            to{' '}
+            <strong className="text-[#131921]">
+              {Math.min(currentPage * itemsPerPage, filteredProducts.length)}
+            </strong>{' '}
+            of <strong className="text-[#131921]">{filteredProducts.length}</strong> products
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
+              type="button"
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="px-2.5 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-xs"
+              className="sg-btn-secondary px-4 text-[14px] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Prev
             </button>
@@ -474,11 +477,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
               <button
                 key={pageNum}
+                type="button"
                 onClick={() => setCurrentPage(pageNum)}
-                className={`w-7 h-7 rounded text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer ${
+                className={`min-w-[44px] min-h-[44px] rounded-full text-[14px] font-semibold flex items-center justify-center transition-colors cursor-pointer border ${
                   currentPage === pageNum
-                    ? 'bg-indigo-600 text-white'
-                    : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
+                    ? 'bg-[#232F3E] text-white border-[#232F3E]'
+                    : 'bg-white text-[#131921] border-[#D5D9D9] hover:bg-[#EAEDED]'
                 }`}
               >
                 {pageNum}
@@ -486,9 +490,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             ))}
 
             <button
+              type="button"
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="px-2.5 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-xs"
+              className="sg-btn-secondary px-4 text-[14px] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Next
             </button>
@@ -498,15 +503,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       {/* Add / Edit Product Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-150">
-          <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-slate-200">
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
-              <h3 className="text-base font-bold text-slate-900">
-                {editingProduct ? 'Edit Product Catalog Item' : 'Add New Grocery Product'}
+        <div className="fixed inset-0 bg-[#131921]/60 flex items-center justify-center p-4 z-50">
+          <div className="sg-card shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="p-5 border-b border-[#D5D9D9] flex items-center justify-between sticky top-0 bg-white z-10">
+              <h3 className="sg-section-title">
+                {editingProduct ? 'Edit product' : 'Add new product'}
               </h3>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+                aria-label="Close modal"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#565959] hover:text-[#131921] hover:bg-[#EAEDED] rounded-full cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -514,68 +521,56 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
               {formError && (
-                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2 font-medium">
+                <div className="p-3 rounded-[8px] bg-[#FDF2F2] border border-[#B12704] text-[#B12704] text-[14px] flex items-center gap-2 font-semibold">
                   <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                   <span>{formError}</span>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-                {/* Product Name */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[14px]">
                 <div className="sm:col-span-2">
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Product Name *
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Product Name *</label>
                   <input
                     type="text"
                     required
                     value={formData.product_name}
                     onChange={(e) => setFormData({ ...formData, product_name: e.target.value })}
                     placeholder="e.g. Organic Avocados (Pack of 4)"
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
                   />
                 </div>
 
-                {/* SKU */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    SKU Code * (Unique)
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">SKU Code * (Unique)</label>
                   <input
                     type="text"
                     required
                     value={formData.sku}
                     onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
                     placeholder="PROD-001"
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs uppercase font-mono"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] uppercase font-mono text-[#131921]"
                   />
                 </div>
 
-                {/* Barcode */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Barcode / EAN-13
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Barcode / EAN-13</label>
                   <input
                     type="text"
                     value={formData.barcode}
                     onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
                     placeholder="8901001001"
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] font-mono text-[#131921]"
                   />
                 </div>
 
-                {/* Category (3NF FK) */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Category (FK) *
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Category *</label>
                   <select
                     value={formData.category_id}
                     onChange={(e) =>
                       setFormData({ ...formData, category_id: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs cursor-pointer"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921] cursor-pointer"
                   >
                     {categories.map((c) => (
                       <option key={c.category_id} value={c.category_id}>
@@ -585,17 +580,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </select>
                 </div>
 
-                {/* Supplier (3NF FK) */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Supplier (FK) *
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Supplier *</label>
                   <select
                     value={formData.supplier_id}
                     onChange={(e) =>
                       setFormData({ ...formData, supplier_id: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs cursor-pointer"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921] cursor-pointer"
                   >
                     {suppliers.map((s) => (
                       <option key={s.supplier_id} value={s.supplier_id}>
@@ -605,15 +597,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </select>
                 </div>
 
-                {/* Unit */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Unit of Measurement
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Unit of Measurement</label>
                   <select
                     value={formData.unit}
                     onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs cursor-pointer"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921] cursor-pointer"
                   >
                     <option value="pcs">Pieces (pcs)</option>
                     <option value="kg">Kilogram (kg)</option>
@@ -625,25 +614,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </select>
                 </div>
 
-                {/* Batch Number */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Batch Number
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Batch Number</label>
                   <input
                     type="text"
                     value={formData.batch_number}
                     onChange={(e) => setFormData({ ...formData, batch_number: e.target.value })}
                     placeholder="B-101"
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs uppercase"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] uppercase text-[#131921]"
                   />
                 </div>
 
-                {/* Purchase Cost */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Purchase Cost ($) *
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Purchase Cost ($) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -653,15 +636,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     onChange={(e) =>
                       setFormData({ ...formData, purchase_price: parseFloat(e.target.value) || 0 })
                     }
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] font-mono text-[#131921]"
                   />
                 </div>
 
-                {/* Selling Price */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Selling Price ($) *
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Selling Price ($) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -671,15 +651,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     onChange={(e) =>
                       setFormData({ ...formData, selling_price: parseFloat(e.target.value) || 0 })
                     }
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] font-mono text-[#131921]"
                   />
                 </div>
 
-                {/* Current Quantity */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Stock Quantity *
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Stock Quantity *</label>
                   <input
                     type="number"
                     min="0"
@@ -688,15 +665,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     onChange={(e) =>
                       setFormData({ ...formData, quantity: parseInt(e.target.value) || 0 })
                     }
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] font-mono text-[#131921]"
                   />
                 </div>
 
-                {/* Min Stock Alert Threshold */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Min Stock Threshold *
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Min Stock Threshold *</label>
                   <input
                     type="number"
                     min="1"
@@ -705,52 +679,46 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     onChange={(e) =>
                       setFormData({ ...formData, min_stock: parseInt(e.target.value) || 0 })
                     }
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] font-mono text-[#131921]"
                   />
                 </div>
 
-                {/* Manufacturing Date */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Manufacturing Date
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Manufacturing Date</label>
                   <input
                     type="date"
                     value={formData.manufacturing_date}
                     onChange={(e) =>
                       setFormData({ ...formData, manufacturing_date: e.target.value })
                     }
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs cursor-pointer"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921] cursor-pointer"
                   />
                 </div>
 
-                {/* Expiry Date */}
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Expiry Date
-                  </label>
+                  <label className="block font-bold text-[#131921] mb-1">Expiry Date</label>
                   <input
                     type="date"
                     value={formData.expiry_date}
                     onChange={(e) => setFormData({ ...formData, expiry_date: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs cursor-pointer"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921] cursor-pointer"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+              <div className="pt-4 border-t border-[#D5D9D9] flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                  className="sg-btn-secondary px-5 text-[14px] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition-colors cursor-pointer"
+                  className="sg-btn-primary px-6 text-[14px] cursor-pointer"
                 >
-                  {editingProduct ? 'Save Changes' : 'Create Product'}
+                  {editingProduct ? 'Save changes' : 'Create product'}
                 </button>
               </div>
             </form>
@@ -760,26 +728,27 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       {/* Barcode Preview Modal */}
       {barcodeModalProduct && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl p-5 max-w-sm w-full text-center space-y-3 border border-slate-200 shadow-2xl">
-            <h3 className="text-sm font-bold text-slate-900">Product Barcode Label</h3>
-            <p className="text-xs text-slate-500">{barcodeModalProduct.product_name}</p>
+        <div className="fixed inset-0 bg-[#131921]/60 flex items-center justify-center p-4 z-50">
+          <div className="sg-card p-6 max-w-sm w-full text-center space-y-4 shadow-2xl">
+            <h3 className="sg-section-title">Product barcode</h3>
+            <p className="text-[15px] text-[#565959]">{barcodeModalProduct.product_name}</p>
 
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-col items-center justify-center space-y-1.5">
-              <div className="font-mono text-2xl tracking-widest text-slate-800 font-bold">
+            <div className="p-4 bg-[#EAEDED]/50 rounded-[8px] border border-[#D5D9D9] flex flex-col items-center justify-center space-y-1.5">
+              <div className="font-mono text-2xl tracking-widest text-[#131921] font-bold">
                 ||| | |||| | |||
               </div>
-              <div className="font-mono text-xs font-bold text-slate-600">
+              <div className="font-mono text-[14px] font-bold text-[#131921]">
                 {barcodeModalProduct.barcode || barcodeModalProduct.sku}
               </div>
-              <div className="text-xs font-bold text-indigo-600">
+              <div className="text-[15px] font-bold text-[#007185] font-mono">
                 ${barcodeModalProduct.selling_price.toFixed(2)} / {barcodeModalProduct.unit}
               </div>
             </div>
 
             <button
+              type="button"
               onClick={() => setBarcodeModalProduct(null)}
-              className="w-full py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
+              className="w-full sg-btn-primary px-5 text-[15px] cursor-pointer"
             >
               Close
             </button>

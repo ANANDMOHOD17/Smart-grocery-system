@@ -18,7 +18,6 @@ import {
   DailySalesData,
   Discount,
 } from './types';
-import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
 import { DashboardView } from './components/DashboardView';
 import { ProductsView } from './components/ProductsView';
@@ -229,139 +228,130 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#F8FAFC] font-sans antialiased text-slate-800">
-      {/* Dark Navy Sidebar */}
-      <Sidebar
+    <div className="min-h-screen flex flex-col bg-[#EAEDED] font-sans antialiased text-[#131921]">
+      {/* 72px Dark Top Header */}
+      <TopHeader
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         currentUser={currentUser}
-        onLogout={() => setIsLoginModalOpen(true)}
-        lowStockCount={lowStockAlerts.length}
-        expiringCount={expiryAlerts.length}
+        onSwitchUser={handleSwitchUserRole}
+        onOpenLogin={() => setIsLoginModalOpen(true)}
+        searchQuery={globalSearch}
+        setSearchQuery={setGlobalSearch}
+        lowStockAlerts={lowStockAlerts}
+        expiryAlerts={expiryAlerts}
+        onOpenViva={() => setIsVivaModalOpen(true)}
       />
 
-      {/* Main App Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        {/* Top Header */}
-        <TopHeader
-          currentUser={currentUser}
-          onSwitchUser={handleSwitchUserRole}
-          searchQuery={globalSearch}
-          setSearchQuery={setGlobalSearch}
-          lowStockAlerts={lowStockAlerts}
-          expiryAlerts={expiryAlerts}
-          onOpenViva={() => setIsVivaModalOpen(true)}
-        />
+      {/* Main Content Area */}
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        {activeTab === 'dashboard' && (
+          <DashboardView
+            metrics={metrics}
+            chartData={chartData}
+            lowStockAlerts={lowStockAlerts}
+            expiryAlerts={expiryAlerts}
+            recentSales={sales}
+            setActiveTab={setActiveTab}
+            onRefresh={refreshDatabaseState}
+            onSelectSale={() => setActiveTab('sales')}
+          />
+        )}
 
-        {/* Scrollable View Canvas */}
-        <main className="flex-1 overflow-y-auto">
-          {activeTab === 'dashboard' && (
-            <DashboardView
-              metrics={metrics}
-              chartData={chartData}
-              lowStockAlerts={lowStockAlerts}
-              expiryAlerts={expiryAlerts}
-              recentSales={sales}
-              setActiveTab={setActiveTab}
-              onRefresh={refreshDatabaseState}
-              onSelectSale={(sale) => setActiveTab('sales')}
-            />
-          )}
+        {activeTab === 'products' && (
+          <ProductsView
+            products={products}
+            categories={categories}
+            suppliers={suppliers}
+            userRole={currentUser.role}
+            onAddProduct={handleAddProduct}
+            onUpdateProduct={handleUpdateProduct}
+            onDeleteProduct={handleDeleteProduct}
+          />
+        )}
 
-          {activeTab === 'products' && (
-            <ProductsView
-              products={products}
-              categories={categories}
-              suppliers={suppliers}
-              userRole={currentUser.role}
-              onAddProduct={handleAddProduct}
-              onUpdateProduct={handleUpdateProduct}
-              onDeleteProduct={handleDeleteProduct}
-            />
-          )}
+        {activeTab === 'categories' && (
+          <CategoriesView
+            categories={categories}
+            userRole={currentUser.role}
+            onAddCategory={handleAddCategory}
+            onUpdateCategory={handleUpdateCategory}
+            onDeleteCategory={handleDeleteCategory}
+          />
+        )}
 
-          {activeTab === 'categories' && (
-            <CategoriesView
-              categories={categories}
-              userRole={currentUser.role}
-              onAddCategory={handleAddCategory}
-              onUpdateCategory={handleUpdateCategory}
-              onDeleteCategory={handleDeleteCategory}
-            />
-          )}
+        {activeTab === 'suppliers' && (
+          <SuppliersView
+            suppliers={suppliers}
+            userRole={currentUser.role}
+            onAddSupplier={handleAddSupplier}
+            onUpdateSupplier={handleUpdateSupplier}
+            onDeleteSupplier={handleDeleteSupplier}
+          />
+        )}
 
-          {activeTab === 'suppliers' && (
-            <SuppliersView
-              suppliers={suppliers}
-              userRole={currentUser.role}
-              onAddSupplier={handleAddSupplier}
-              onUpdateSupplier={handleUpdateSupplier}
-              onDeleteSupplier={handleDeleteSupplier}
-            />
-          )}
+        {activeTab === 'customers' && (
+          <CustomersView
+            customers={customers}
+            userRole={currentUser.role}
+            onAddCustomer={handleAddCustomer}
+            onUpdateCustomer={handleUpdateCustomer}
+          />
+        )}
 
-          {activeTab === 'customers' && (
-            <CustomersView
-              customers={customers}
-              userRole={currentUser.role}
-              onAddCustomer={handleAddCustomer}
-              onUpdateCustomer={handleUpdateCustomer}
-            />
-          )}
+        {activeTab === 'purchases' && (
+          <PurchasesView
+            purchases={purchases}
+            suppliers={suppliers}
+            products={products}
+            userRole={currentUser.role}
+            onCreatePurchase={handleCreatePurchase}
+          />
+        )}
 
-          {activeTab === 'purchases' && (
-            <PurchasesView
-              purchases={purchases}
-              suppliers={suppliers}
-              products={products}
-              userRole={currentUser.role}
-              onCreatePurchase={handleCreatePurchase}
-            />
-          )}
+        {activeTab === 'sales' && (
+          <SalesBillingView
+            products={products}
+            customers={customers}
+            discounts={discounts}
+            sales={sales}
+            onProcessSale={handleProcessSale}
+          />
+        )}
 
-          {activeTab === 'sales' && (
-            <SalesBillingView
-              products={products}
-              customers={customers}
-              discounts={discounts}
-              sales={sales}
-              onProcessSale={handleProcessSale}
-            />
-          )}
+        {activeTab === 'inventory' && (
+          <InventoryView
+            products={products}
+            logs={logs}
+            lowStockAlerts={lowStockAlerts}
+            expiryAlerts={expiryAlerts}
+            reorderSuggestions={reorderSuggestions}
+            userRole={currentUser.role}
+            onAdjustStock={handleAdjustStock}
+            onQuickReorder={handleQuickReorder}
+          />
+        )}
 
-          {activeTab === 'inventory' && (
-            <InventoryView
-              products={products}
-              logs={logs}
-              lowStockAlerts={lowStockAlerts}
-              expiryAlerts={expiryAlerts}
-              reorderSuggestions={reorderSuggestions}
-              userRole={currentUser.role}
-              onAdjustStock={handleAdjustStock}
-              onQuickReorder={handleQuickReorder}
-            />
-          )}
+        {activeTab === 'reports' && (
+          <ReportsView products={products} sales={sales} categories={categories} />
+        )}
 
-          {activeTab === 'reports' && (
-            <ReportsView products={products} sales={sales} categories={categories} />
-          )}
+        {activeTab === 'dbms_viva' && (
+          <div className="sg-card p-8 flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => setIsVivaModalOpen(true)}
+              className="sg-btn-primary px-6 py-2.5 text-[15px] cursor-pointer"
+            >
+              Open DBMS Viva, Schema & SQL Console
+            </button>
+          </div>
+        )}
 
-          {activeTab === 'dbms_viva' && (
-            <div className="p-8">
-              <button
-                onClick={() => setIsVivaModalOpen(true)}
-                className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md text-sm"
-              >
-                Click to Open Full DBMS Viva, Schema & SQL Console
-              </button>
-            </div>
-          )}
-
-          {activeTab === 'settings' && (
-            <SettingsView currentUser={currentUser} onResetDatabase={handleResetDatabase} />
-          )}
-        </main>
-      </div>
+        {activeTab === 'settings' && (
+          <SettingsView currentUser={currentUser} onResetDatabase={handleResetDatabase} />
+        )}
+      </main>
 
       {/* DBMS Viva & SQL Console Modal */}
       <DbmsVivaModal

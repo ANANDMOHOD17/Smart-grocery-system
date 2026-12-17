@@ -1,55 +1,167 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SmartStore MS - Grocery Store Management System</title>
+    <title>Smart Grocery - Store Management System</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛒</text></svg>" />
-    <!-- Fonts -->
+    <!-- Fonts: DM Sans (400, 600, 700) & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
-        darkMode: 'class',
         theme: {
           extend: {
             fontFamily: {
-              sans: ['Inter', 'sans-serif'],
-              mono: ['JetBrains Mono', 'monospace'],
+              sans: ['"DM Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'monospace'],
+            },
+            colors: {
+              sg: {
+                header: '#131921',
+                dark: '#232F3E',
+                orange: '#FF9900',
+                primary: '#FFD814',
+                primaryBorder: '#FCD200',
+                bg: '#EAEDED',
+                card: '#FFFFFF',
+                border: '#D5D9D9',
+                text: '#131921',
+                muted: '#565959',
+                link: '#007185',
+                danger: '#B12704',
+                brown: '#8A4B08',
+                success: '#067D62',
+              }
             }
           }
         }
       }
     </script>
     <style>
-      body {
-        font-family: 'Inter', sans-serif;
-        background-color: #0f172a;
-        color: #f8fafc;
+      :root {
+        --sg-header: #131921;
+        --sg-secondary-dark: #232F3E;
+        --sg-accent-orange: #FF9900;
+        --sg-primary-btn: #FFD814;
+        --sg-primary-btn-hover: #F7CA00;
+        --sg-primary-btn-border: #FCD200;
+        --sg-page-bg: #EAEDED;
+        --sg-card-bg: #FFFFFF;
+        --sg-border: #D5D9D9;
+        --sg-text: #131921;
+        --sg-text-muted: #565959;
+        --sg-link: #007185;
+        --sg-danger: #B12704;
+        --sg-brown: #8A4B08;
+        --sg-success: #067D62;
+        --sg-font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+        --sg-text-page: 40px;
+        --sg-text-section: 22px;
+        --sg-text-body: 15px;
+        --sg-radius-card: 8px;
+      }
+
+      html, body {
+        font-family: var(--sg-font-sans);
+        font-size: var(--sg-text-body);
+        line-height: 1.5;
+        background-color: var(--sg-page-bg);
+        color: var(--sg-text);
         margin: 0;
         padding: 0;
+        -webkit-font-smoothing: antialiased;
       }
+
+      /* Accessible keyboard focus ring */
+      :focus-visible {
+        outline: 2px solid var(--sg-accent-orange);
+        outline-offset: 2px;
+      }
+
+      /* Reusable component tokens */
+      .sg-card {
+        background-color: var(--sg-card-bg);
+        border: 1px solid var(--sg-border);
+        border-radius: var(--sg-radius-card);
+      }
+
+      .sg-page-title {
+        font-size: clamp(28px, 4vw, var(--sg-text-page));
+        line-height: 1.15;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--sg-text);
+      }
+
+      .sg-section-title {
+        font-size: var(--sg-text-section);
+        line-height: 1.25;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--sg-text);
+      }
+
+      .sg-btn-primary {
+        background-color: var(--sg-primary-btn);
+        border: 1px solid var(--sg-primary-btn-border);
+        color: var(--sg-text);
+        font-weight: 600;
+        border-radius: 9999px;
+        min-height: 44px;
+        transition: background-color 150ms ease, box-shadow 150ms ease;
+      }
+      .sg-btn-primary:hover:not(:disabled) {
+        background-color: var(--sg-primary-btn-hover);
+      }
+      .sg-btn-primary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .sg-btn-secondary {
+        background-color: var(--sg-card-bg);
+        border: 1px solid var(--sg-border);
+        color: var(--sg-text);
+        font-weight: 600;
+        border-radius: 9999px;
+        min-height: 44px;
+        transition: background-color 150ms ease, border-color 150ms ease;
+      }
+      .sg-btn-secondary:hover:not(:disabled) {
+        background-color: #F7F9F9;
+        border-color: #ADB5BD;
+      }
+
+      .sg-link {
+        color: var(--sg-link);
+        font-weight: 600;
+      }
+      .sg-link:hover {
+        text-decoration: underline;
+      }
+
       /* Custom scrollbars */
       ::-webkit-scrollbar {
-        width: 6px;
-        height: 6px;
+        width: 7px;
+        height: 7px;
       }
       ::-webkit-scrollbar-track {
-        background: #0f172a;
+        background: var(--sg-page-bg);
       }
       ::-webkit-scrollbar-thumb {
-        background: #334155;
-        border-radius: 3px;
+        background: #B8BEC2;
+        border-radius: 4px;
       }
       ::-webkit-scrollbar-thumb:hover {
-        background: #475569;
+        background: #8D9499;
       }
     </style>
   </head>
-  <body class="bg-slate-900 text-slate-100 min-h-screen">
+  <body class="min-h-screen">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
