@@ -87,7 +87,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           {serverStatus?.online && (
             <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-[#15803D] text-xs font-semibold flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[#15803D]" />
-              <span>Database Connected ({serverStatus.engine?.toUpperCase() || 'SQL'})</span>
+              <span>
+                {serverStatus.engine === 'indexeddb'
+                  ? 'Browser Store Mode (IndexedDB) — Ready to sign in'
+                  : `Database Connected (${serverStatus.engine?.toUpperCase() || 'SQL'})`}
+              </span>
             </div>
           )}
 
