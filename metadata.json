@@ -1,6 +1,5 @@
 {
-  "name": "SmartStore MS - Grocery Store Management System",
-  "description": "Comprehensive Grocery Store DBMS for inventory, sales POS, purchases, low-stock & expiry tracking, DBMS Viva SQL console, and analytics.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "ADITYA PROVISIONS – Smart Store Management System",
+  "description": "Single-store Indian grocery ERP & POS management system with INR billing, category-wise GST invoices, Udhaar credit tracking, inventory & expiry batch alerts, purchases, expenses, and 12 financial reports.",
+  "requestFramePermissions": []
 }

@@ -10,9 +10,10 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+.env
 *.local
-backend/data/*.sqlite
-backend/data/*.db
+backend/data/*.sqlite*
+backend/data/*.db*
 
 # Editor directories and files
 .vscode/*

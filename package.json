@@ -1,7 +1,8 @@
 {
-  "name": "smartstore-ms---grocery-store-management-system",
+  "name": "aditya-provisions-smart-store",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "ADITYA PROVISIONS – Smart Store Management System (React 19 + TypeScript + Express + MySQL/SQLite)",
   "type": "module",
   "scripts": {
     "dev": "vite",
