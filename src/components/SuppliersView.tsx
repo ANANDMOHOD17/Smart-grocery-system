@@ -1,217 +1,228 @@
 import React, { useState } from 'react';
-import {
-  Truck,
-  Plus,
-  Edit2,
-  Trash2,
-  Phone,
-  Mail,
-  MapPin,
-  Clock,
-  X,
-  Search,
-} from 'lucide-react';
+import { Truck, Plus, Edit2, Trash2, Phone, Mail, MapPin, Search, X, IndianRupee } from 'lucide-react';
 import { Supplier, UserRole } from '../types';
+import { formatINR } from '../utils/format';
+import { api } from '../services/api';
 
 interface SuppliersViewProps {
   suppliers: Supplier[];
   userRole: UserRole;
-  onAddSupplier: (sup: Omit<Supplier, 'supplier_id'>) => void;
-  onUpdateSupplier: (id: number, sup: Partial<Supplier>) => void;
-  onDeleteSupplier: (id: number) => void;
+  onRefresh: () => Promise<void>;
+  notify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
 export const SuppliersView: React.FC<SuppliersViewProps> = ({
   suppliers,
   userRole,
-  onAddSupplier,
-  onUpdateSupplier,
-  onDeleteSupplier,
+  onRefresh,
+  notify,
 }) => {
+  const isAdmin = userRole === 'Admin';
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
-  const [formData, setFormData] = useState({
+  const [editing, setEditing] = useState<Supplier | null>(null);
+  const [paySupplierTarget, setPaySupplierTarget] = useState<Supplier | null>(null);
+  const [payAmount, setPayAmount] = useState<number>(0);
+  const [payMethod, setPayMethod] = useState('Bank Transfer');
+  const [payNotes, setPayNotes] = useState('');
+
+  const [form, setForm] = useState({
     supplier_name: '',
     contact_person: '',
-    email: '',
     phone: '',
+    email: '',
     address: '',
     city: '',
-    lead_time_days: 3,
+    gstin: '',
+    lead_time_days: 2,
     status: 'Active' as 'Active' | 'Inactive',
   });
-  const [errorMsg, setErrorMsg] = useState('');
 
-  const filteredSuppliers = suppliers.filter(
-    (s) =>
-      s.supplier_name.toLowerCase().includes(search.toLowerCase()) ||
-      s.contact_person.toLowerCase().includes(search.toLowerCase()) ||
-      s.city.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = suppliers.filter((s) => {
+    const q = search.trim().toLowerCase();
+    return (
+      !q ||
+      s.supplier_name.toLowerCase().includes(q) ||
+      (s.contact_person && s.contact_person.toLowerCase().includes(q)) ||
+      (s.city && s.city.toLowerCase().includes(q))
+    );
+  });
 
-  const handleOpenAdd = () => {
-    setEditingSupplier(null);
-    setFormData({
+  const openAdd = () => {
+    setEditing(null);
+    setForm({
       supplier_name: '',
       contact_person: '',
-      email: '',
       phone: '',
+      email: '',
       address: '',
       city: '',
-      lead_time_days: 3,
+      gstin: '',
+      lead_time_days: 2,
       status: 'Active',
     });
-    setErrorMsg('');
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (sup: Supplier) => {
-    setEditingSupplier(sup);
-    setFormData({
-      supplier_name: sup.supplier_name,
-      contact_person: sup.contact_person,
-      email: sup.email,
-      phone: sup.phone,
-      address: sup.address,
-      city: sup.city,
-      lead_time_days: sup.lead_time_days,
-      status: sup.status,
+  const openEdit = (s: Supplier) => {
+    setEditing(s);
+    setForm({
+      supplier_name: s.supplier_name,
+      contact_person: s.contact_person || '',
+      phone: s.phone,
+      email: s.email || '',
+      address: s.address || '',
+      city: s.city || '',
+      gstin: s.gstin || '',
+      lead_time_days: s.lead_time_days,
+      status: s.status,
     });
-    setErrorMsg('');
     setIsModalOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.supplier_name.trim() || !formData.phone.trim()) {
-      setErrorMsg('Supplier name and phone are mandatory.');
-      return;
-    }
     try {
-      if (editingSupplier) {
-        onUpdateSupplier(editingSupplier.supplier_id, formData);
+      if (editing) {
+        await api.updateSupplier(editing.supplier_id, form);
+        notify('success', `Supplier "${form.supplier_name}" updated.`);
       } else {
-        onAddSupplier(formData);
+        await api.createSupplier(form);
+        notify('success', `Supplier "${form.supplier_name}" added.`);
       }
       setIsModalOpen(false);
+      await onRefresh();
     } catch (err: any) {
-      setErrorMsg(err.message);
+      notify('error', err.message);
+    }
+  };
+
+  const handleDelete = async (s: Supplier) => {
+    if (!confirm(`Delete supplier "${s.supplier_name}"?`)) return;
+    try {
+      await api.deleteSupplier(s.supplier_id);
+      await onRefresh();
+      notify('info', `Deleted "${s.supplier_name}".`);
+    } catch (err: any) {
+      notify('error', err.message);
+    }
+  };
+
+  const handlePayBalance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paySupplierTarget) return;
+    try {
+      await api.paySupplier(paySupplierTarget.supplier_id, {
+        amount: payAmount,
+        payment_method: payMethod,
+        notes: payNotes,
+      });
+      setPaySupplierTarget(null);
+      await onRefresh();
+      notify('success', `Payment of ${formatINR(payAmount)} recorded for ${paySupplierTarget.supplier_name}.`);
+    } catch (err: any) {
+      notify('error', err.message);
     }
   };
 
   return (
     <div id="suppliers-view" className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="sg-page-title">Suppliers</h1>
-          <p className="text-[15px] text-[#565959] mt-1">
-            Wholesale vendor contacts, lead times, and procurement channels.
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
+            Suppliers &amp; Wholesalers
+          </h1>
+          <p className="text-sm text-slate-600 mt-0.5">
+            Manage distributor contacts, GSTIN, purchase history, and outstanding balances
           </p>
         </div>
 
-        {userRole === 'Admin' && (
-          <button
-            id="btn-add-supplier"
-            type="button"
-            onClick={handleOpenAdd}
-            className="sg-btn-primary px-5 text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
+        {isAdmin && (
+          <button type="button" onClick={openAdd} className="ap-btn-primary px-4 text-xs inline-flex items-center gap-1.5 cursor-pointer self-start">
             <Plus className="w-4 h-4" />
-            <span>Add supplier</span>
+            <span>Add Supplier</span>
           </button>
         )}
       </div>
 
-      {/* Search Bar */}
-      <div className="sg-card p-4 sm:p-5">
+      <div className="ap-card p-4">
         <div className="relative max-w-md">
-          <Search className="w-4 h-4 text-[#565959] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search suppliers by name, contact, or city..."
-            aria-label="Search suppliers"
-            className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-white border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921] placeholder-[#565959]"
+            className="w-full min-h-[42px] pl-10 pr-3 border border-slate-300 rounded-lg text-sm"
           />
         </div>
       </div>
 
-      {/* Supplier Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredSuppliers.map((sup) => (
-          <div
-            key={sup.supplier_id}
-            className="sg-card p-5 flex flex-col justify-between gap-4"
-          >
-            <div>
+        {filtered.map((s) => (
+          <div key={s.supplier_id} className="ap-card p-5 flex flex-col justify-between gap-4">
+            <div className="space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-[17px] font-bold text-[#131921]">{sup.supplier_name}</h3>
-                  <p className="text-[14px] text-[#565959] mt-0.5">
-                    Contact: <strong className="text-[#131921]">{sup.contact_person}</strong>
+                  <h3 className="text-base font-bold text-[#0F172A]">{s.supplier_name}</h3>
+                  <p className="text-xs text-slate-500">
+                    Contact: <strong className="text-slate-800">{s.contact_person || '—'}</strong>
                   </p>
                 </div>
                 <span
-                  className={`text-[12px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
-                    sup.status === 'Active'
-                      ? 'bg-[#E6F4F1] text-[#067D62]'
-                      : 'bg-[#EAEDED] text-[#565959]'
+                  className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                    s.status === 'Active' ? 'bg-emerald-100 text-[#15803D]' : 'bg-slate-200 text-slate-600'
                   }`}
                 >
-                  {sup.status}
+                  {s.status}
                 </span>
               </div>
 
-              <div className="mt-4 space-y-2 text-[14px] text-[#131921]">
-                <div className="flex items-center gap-2">
-                  <Phone className="w-4 h-4 text-[#565959] flex-shrink-0" />
-                  <span>{sup.phone}</span>
+              <div className="space-y-1.5 text-xs text-slate-600">
+                <p className="flex items-center gap-2"><Phone className="w-3.5 h-3.5 text-slate-400" /> {s.phone}</p>
+                {s.email && <p className="flex items-center gap-2"><Mail className="w-3.5 h-3.5 text-slate-400" /> {s.email}</p>}
+                <p className="flex items-center gap-2"><MapPin className="w-3.5 h-3.5 text-slate-400" /> {s.address}{s.city ? `, ${s.city}` : ''}</p>
+                {s.gstin && <p className="font-mono text-slate-700">GSTIN: {s.gstin}</p>}
+              </div>
+
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                <div>
+                  <p className="text-slate-500">Outstanding Payable</p>
+                  <p className={`font-mono font-bold text-sm ${s.outstanding_balance > 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'}`}>
+                    {formatINR(s.outstanding_balance)}
+                  </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-[#565959] flex-shrink-0" />
-                  <span className="truncate">{sup.email}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-[#565959] flex-shrink-0" />
-                  <span>{sup.address}, {sup.city}</span>
+                <div className="text-right">
+                  <p className="text-slate-500">Total Purchased</p>
+                  <p className="font-mono font-bold text-[#0F172A]">{formatINR(s.total_purchases_amount || 0)}</p>
                 </div>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#D5D9D9] flex items-center justify-between text-[14px]">
-              <div className="flex items-center gap-1.5 text-[#565959]">
-                <Clock className="w-4 h-4 text-[#007185]" />
-                <span>Lead time: <strong className="text-[#131921]">{sup.lead_time_days} days</strong></span>
-              </div>
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              {isAdmin && s.outstanding_balance > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaySupplierTarget(s);
+                    setPayAmount(s.outstanding_balance);
+                    setPayNotes('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <IndianRupee className="w-3.5 h-3.5" />
+                  <span>Pay Balance</span>
+                </button>
+              ) : (
+                <span className="text-xs text-slate-500">Lead time: {s.lead_time_days}d</span>
+              )}
 
-              {userRole === 'Admin' && (
+              {isAdmin && (
                 <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEdit(sup)}
-                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#565959] hover:text-[#131921] hover:bg-[#EAEDED] rounded-full cursor-pointer"
-                    title="Edit Supplier"
-                    aria-label={`Edit ${sup.supplier_name}`}
-                  >
+                  <button type="button" onClick={() => openEdit(s)} className="p-2 text-slate-500 hover:text-[#15803D] rounded-lg cursor-pointer">
                     <Edit2 className="w-4 h-4" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (confirm(`Delete supplier "${sup.supplier_name}"?`)) {
-                        try {
-                          onDeleteSupplier(sup.supplier_id);
-                        } catch (err: any) {
-                          alert(err.message);
-                        }
-                      }
-                    }}
-                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#565959] hover:text-[#B12704] hover:bg-[#FDF2F2] rounded-full cursor-pointer"
-                    title="Delete Supplier"
-                    aria-label={`Delete ${sup.supplier_name}`}
-                  >
+                  <button type="button" onClick={() => handleDelete(s)} className="p-2 text-slate-500 hover:text-[#B91C1C] rounded-lg cursor-pointer">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -220,162 +231,119 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
           </div>
         ))}
 
-        {filteredSuppliers.length === 0 && (
-          <div className="col-span-full sg-card py-12 text-center space-y-1.5">
-            <Truck className="w-8 h-8 text-[#565959] mx-auto" />
-            <p className="text-[15px] font-semibold text-[#131921]">No suppliers found</p>
-            <p className="text-[14px] text-[#565959]">No suppliers matched your search.</p>
+        {filtered.length === 0 && (
+          <div className="col-span-full ap-card py-12 text-center space-y-1.5">
+            <Truck className="w-8 h-8 text-slate-400 mx-auto" />
+            <p className="text-sm font-semibold text-[#0F172A]">No suppliers found</p>
           </div>
         )}
       </div>
 
-      {/* Add / Edit Modal */}
+      {/* Add/Edit Supplier Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-[#131921]/60 flex items-center justify-center p-4 z-50">
-          <div className="sg-card p-6 max-w-lg w-full shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-[#D5D9D9]">
-              <h3 className="sg-section-title">
-                {editingSupplier ? 'Edit supplier' : 'Register supplier'}
+        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+          <div className="ap-card p-6 max-w-lg w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="text-lg font-bold text-[#0F172A]">
+                {editing ? 'Edit Supplier' : 'Add Supplier'}
               </h3>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                aria-label="Close modal"
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#565959] hover:text-[#131921] hover:bg-[#EAEDED] rounded-full cursor-pointer"
-              >
+              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
-
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-              {errorMsg && (
-                <p className="text-[14px] text-[#B12704] bg-[#FDF2F2] p-3 rounded-[8px] border border-[#B12704] font-semibold">
-                  {errorMsg}
-                </p>
-              )}
-
+            <form onSubmit={handleSubmit} className="space-y-3 text-sm">
               <div>
-                <label className="block text-[14px] font-bold text-[#131921] mb-1">
-                  Company / Supplier Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.supplier_name}
-                  onChange={(e) => setFormData({ ...formData, supplier_name: e.target.value })}
-                  placeholder="e.g. Farm Fresh Co."
-                  className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-                />
+                <label className="block text-xs font-bold text-slate-700 mb-1">Supplier Name *</label>
+                <input type="text" required value={form.supplier_name} onChange={(e) => setForm({ ...form, supplier_name: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[14px] font-bold text-[#131921] mb-1">
-                    Contact Person
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.contact_person}
-                    onChange={(e) => setFormData({ ...formData, contact_person: e.target.value })}
-                    placeholder="David Miller"
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[14px] font-bold text-[#131921] mb-1">
-                    Phone Number *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="+1 (555) 234-5678"
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[14px] font-bold text-[#131921] mb-1">
-                  Email Address
-                </label>
-                <input
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="orders@supplier.com"
-                  className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-[14px] font-bold text-[#131921] mb-1">
-                    Street Address
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.address}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    placeholder="1400 Valley Orchard Way"
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[14px] font-bold text-[#131921] mb-1">City</label>
-                  <input
-                    type="text"
-                    value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    placeholder="Salinas"
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-                  />
-                </div>
-              </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[14px] font-bold text-[#131921] mb-1">
-                    Lead Time (Days)
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={formData.lead_time_days}
-                    onChange={(e) =>
-                      setFormData({ ...formData, lead_time_days: parseInt(e.target.value) || 1 })
-                    }
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-                  />
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Contact Person</label>
+                  <input type="text" value={form.contact_person} onChange={(e) => setForm({ ...form, contact_person: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
                 </div>
                 <div>
-                  <label className="block text-[14px] font-bold text-[#131921] mb-1">Status</label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921] cursor-pointer"
-                  >
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number *</label>
+                  <input type="text" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Email</label>
+                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">GSTIN (Optional)</label>
+                  <input type="text" value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg font-mono uppercase" />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Address</label>
+                  <input type="text" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">City</label>
+                  <input type="text" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Lead Time (Days)</label>
+                  <input type="number" min="1" value={form.lead_time_days} onChange={(e) => setForm({ ...form, lead_time_days: parseInt(e.target.value) || 1 })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
+                  <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as any })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg bg-white">
                     <option value="Active">Active</option>
                     <option value="Inactive">Inactive</option>
                   </select>
                 </div>
               </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="ap-btn-secondary px-4 text-xs cursor-pointer">Cancel</button>
+                <button type="submit" className="ap-btn-primary px-5 text-xs cursor-pointer">Save Supplier</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-              <div className="pt-3 border-t border-[#D5D9D9] flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="sg-btn-secondary px-5 text-[14px] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="sg-btn-primary px-6 text-[14px] cursor-pointer"
-                >
-                  Save supplier
-                </button>
+      {/* Pay Supplier Balance Modal */}
+      {paySupplierTarget && (
+        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+          <div className="ap-card p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <div>
+                <h3 className="text-lg font-bold text-[#0F172A]">Pay Supplier Balance</h3>
+                <p className="text-xs text-slate-500">
+                  {paySupplierTarget.supplier_name} • Due: {formatINR(paySupplierTarget.outstanding_balance)}
+                </p>
+              </div>
+              <button type="button" onClick={() => setPaySupplierTarget(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handlePayBalance} className="space-y-3 text-sm">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Amount (₹) *</label>
+                <input type="number" step="0.01" min="0.01" max={paySupplierTarget.outstanding_balance} required value={payAmount} onChange={(e) => setPayAmount(parseFloat(e.target.value) || 0)} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg font-mono" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Payment Method</label>
+                <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg bg-white">
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Card">Card</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Notes</label>
+                <input type="text" value={payNotes} onChange={(e) => setPayNotes(e.target.value)} placeholder="Reference / remarks" className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setPaySupplierTarget(null)} className="ap-btn-secondary px-4 text-xs cursor-pointer">Cancel</button>
+                <button type="submit" className="ap-btn-primary px-5 text-xs cursor-pointer">Record Payment</button>
               </div>
             </form>
           </div>

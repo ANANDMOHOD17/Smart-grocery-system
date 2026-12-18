@@ -1,28 +1,16 @@
 import React, { useState } from 'react';
-import {
-  Plus,
-  X,
-  FileText,
-  ShoppingCart,
-} from 'lucide-react';
-import { Purchase, Supplier, Product, UserRole } from '../types';
+import { Plus, X, FileText, ShoppingCart, CheckCircle2 } from 'lucide-react';
+import { Product, Purchase, Supplier, UserRole } from '../types';
+import { formatDateIN, formatDateTimeIN, formatINR } from '../utils/format';
+import { api } from '../services/api';
 
 interface PurchasesViewProps {
   purchases: Purchase[];
   suppliers: Supplier[];
   products: Product[];
   userRole: UserRole;
-  onCreatePurchase: (data: {
-    supplier_id: number;
-    notes?: string;
-    items: {
-      product_id: number;
-      quantity: number;
-      unit_cost: number;
-      batch_number?: string;
-      expiry_date?: string;
-    }[];
-  }) => void;
+  onRefresh: () => Promise<void>;
+  notify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
 export const PurchasesView: React.FC<PurchasesViewProps> = ({
@@ -30,175 +18,208 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   suppliers,
   products,
   userRole,
-  onCreatePurchase,
+  onRefresh,
+  notify,
 }) => {
+  const isAdmin = userRole === 'Admin';
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedSupplierId, setSelectedSupplierId] = useState<number>(
-    suppliers[0]?.supplier_id || 1
-  );
-  const [purchaseNotes, setPurchaseNotes] = useState('');
-  const [lineItems, setLineItems] = useState<
+  const [details, setDetails] = useState<Purchase | null>(null);
+  const [supplierId, setSupplierId] = useState<number>(suppliers[0]?.supplier_id || 1);
+  const [receivedStatus, setReceivedStatus] = useState<'Received' | 'Pending'>('Received');
+  const [paymentMode, setPaymentMode] = useState<'Paid' | 'Partial' | 'Pending'>('Paid');
+  const [amountPaid, setAmountPaid] = useState<number>(0);
+  const [paymentMethod, setPaymentMethod] = useState('Bank Transfer');
+  const [notes, setNotes] = useState('');
+  const [items, setItems] = useState<
     {
       product_id: number;
       quantity: number;
       unit_cost: number;
+      gst_rate: number;
       batch_number: string;
       expiry_date: string;
     }[]
-  >([
-    {
-      product_id: products[0]?.product_id || 1,
-      quantity: 50,
-      unit_cost: products[0]?.purchase_price || 1.0,
-      batch_number: `B-${Math.floor(100 + Math.random() * 900)}`,
-      expiry_date: '2026-09-30',
-    },
-  ]);
+  >([]);
 
-  const [selectedPurchaseDetails, setSelectedPurchaseDetails] = useState<Purchase | null>(null);
-
-  const handleAddLineItem = () => {
-    const defaultProd = products[0];
-    setLineItems([
-      ...lineItems,
+  const openModal = () => {
+    if (suppliers.length === 0 || products.length === 0) {
+      notify('error', 'Ensure at least one supplier and one product exist before creating a purchase order.');
+      return;
+    }
+    const firstProd = products[0];
+    setSupplierId(suppliers[0].supplier_id);
+    setReceivedStatus('Received');
+    setPaymentMode('Paid');
+    setNotes('');
+    setItems([
       {
-        product_id: defaultProd ? defaultProd.product_id : 1,
+        product_id: firstProd.product_id,
         quantity: 20,
-        unit_cost: defaultProd ? defaultProd.purchase_price : 1.0,
-        batch_number: `B-${Math.floor(100 + Math.random() * 900)}`,
-        expiry_date: '2026-09-30',
+        unit_cost: firstProd.purchase_price,
+        gst_rate: firstProd.gst_rate || 0,
+        batch_number: `B-${Date.now().toString().slice(-4)}`,
+        expiry_date: firstProd.expiry_date || '',
+      },
+    ]);
+    setIsModalOpen(true);
+  };
+
+  const addLine = () => {
+    const p = products[0];
+    setItems([
+      ...items,
+      {
+        product_id: p.product_id,
+        quantity: 10,
+        unit_cost: p.purchase_price,
+        gst_rate: p.gst_rate || 0,
+        batch_number: `B-${Date.now().toString().slice(-4)}`,
+        expiry_date: p.expiry_date || '',
       },
     ]);
   };
 
-  const handleRemoveLineItem = (index: number) => {
-    setLineItems(lineItems.filter((_, i) => i !== index));
-  };
-
-  const handleProductChange = (index: number, productId: number) => {
-    const prod = products.find((p) => p.product_id === productId);
-    const updated = [...lineItems];
-    updated[index].product_id = productId;
-    if (prod) {
-      updated[index].unit_cost = prod.purchase_price;
+  const updateProduct = (idx: number, prodId: number) => {
+    const p = products.find((x) => x.product_id === prodId);
+    const next = [...items];
+    next[idx].product_id = prodId;
+    if (p) {
+      next[idx].unit_cost = p.purchase_price;
+      next[idx].gst_rate = p.gst_rate || 0;
+      next[idx].expiry_date = p.expiry_date || '';
     }
-    setLineItems(updated);
+    setItems(next);
   };
 
-  const calculateTotal = () => {
-    return lineItems.reduce((sum, item) => sum + item.quantity * item.unit_cost, 0);
-  };
+  const subtotal = items.reduce((s, i) => s + i.quantity * i.unit_cost, 0);
+  const taxTotal = items.reduce((s, i) => s + (i.quantity * i.unit_cost * i.gst_rate) / 100, 0);
+  const grandTotal = Number((subtotal + taxTotal).toFixed(2));
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (lineItems.length === 0) {
-      alert('Please add at least one line item.');
-      return;
+    try {
+      const paid =
+        paymentMode === 'Paid' ? grandTotal : paymentMode === 'Pending' ? 0 : Math.min(grandTotal, amountPaid);
+      await api.createPurchase({
+        supplier_id: supplierId,
+        items,
+        received_status: receivedStatus,
+        amount_paid: paid,
+        payment_method: paymentMethod,
+        notes,
+      });
+      setIsModalOpen(false);
+      await onRefresh();
+      notify('success', `Purchase order recorded (${formatINR(grandTotal)}).`);
+    } catch (err: any) {
+      notify('error', err.message);
     }
+  };
 
-    onCreatePurchase({
-      supplier_id: Number(selectedSupplierId),
-      notes: purchaseNotes,
-      items: lineItems,
-    });
-
-    setIsModalOpen(false);
+  const handleMarkReceived = async (po: Purchase) => {
+    try {
+      await api.receivePurchase(po.purchase_id);
+      await onRefresh();
+      notify('success', `Stock received for ${po.purchase_invoice_no}.`);
+    } catch (err: any) {
+      notify('error', err.message);
+    }
   };
 
   return (
     <div id="purchases-view" className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="sg-page-title">Purchases</h1>
-          <p className="text-[15px] text-[#565959] mt-1">
-            Supplier deliveries, batch assignments, and inward stock orders.
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
+            Purchase Orders
+          </h1>
+          <p className="text-sm text-slate-600 mt-0.5">
+            Wholesale stock purchases, GST input tracking, supplier payments, and batch receiving
           </p>
         </div>
 
-        {userRole === 'Admin' && (
-          <button
-            id="btn-create-purchase-order"
-            type="button"
-            onClick={() => {
-              setSelectedSupplierId(suppliers[0]?.supplier_id || 1);
-              setLineItems([
-                {
-                  product_id: products[0]?.product_id || 1,
-                  quantity: 50,
-                  unit_cost: products[0]?.purchase_price || 1.0,
-                  batch_number: `B-${Math.floor(100 + Math.random() * 900)}`,
-                  expiry_date: '2026-09-30',
-                },
-              ]);
-              setIsModalOpen(true);
-            }}
-            className="sg-btn-primary px-5 py-2 text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
+        {isAdmin && (
+          <button type="button" onClick={openModal} className="ap-btn-primary px-4 text-xs inline-flex items-center gap-1.5 cursor-pointer self-start">
             <Plus className="w-4 h-4" />
-            <span>Create purchase order</span>
+            <span>Create Purchase Order</span>
           </button>
         )}
       </div>
 
-      {/* Purchases Table */}
-      <div className="sg-card overflow-hidden">
+      <div className="ap-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[15px] text-[#131921] min-w-[740px]">
-            <thead className="bg-[#EAEDED]/60 border-b border-[#D5D9D9] text-[12px] font-bold text-[#565959] uppercase tracking-wider">
+          <table className="w-full text-left text-sm min-w-[820px]">
+            <thead className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase">
               <tr>
-                <th className="py-3 px-5">PO Number</th>
-                <th className="py-3 px-5">Supplier</th>
-                <th className="py-3 px-5">Date</th>
-                <th className="py-3 px-5">Items Count</th>
-                <th className="py-3 px-5">Total Cost</th>
-                <th className="py-3 px-5">Status</th>
-                <th className="py-3 px-5 text-right">Details</th>
+                <th className="py-3 px-4">PO Number</th>
+                <th className="py-3 px-4">Supplier</th>
+                <th className="py-3 px-4">Date</th>
+                <th className="py-3 px-4">Total (₹)</th>
+                <th className="py-3 px-4">Paid (₹)</th>
+                <th className="py-3 px-4">Payment Status</th>
+                <th className="py-3 px-4">Received Status</th>
+                <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#D5D9D9]">
+            <tbody className="divide-y divide-slate-100">
               {purchases.map((p) => (
-                <tr key={p.purchase_id} className="hover:bg-[#EAEDED]/40 transition-colors">
-                  <td className="py-3.5 px-5 font-mono font-bold text-[#131921]">
-                    {p.purchase_invoice_no}
-                  </td>
-                  <td className="py-3.5 px-5 font-semibold text-[#131921]">{p.supplier_name}</td>
-                  <td className="py-3.5 px-5 text-[#565959]">{p.purchase_date.slice(0, 16)}</td>
-                  <td className="py-3.5 px-5 text-[#565959]">
-                    {p.items.reduce((s, i) => s + i.quantity, 0)} units ({p.items.length} SKUs)
-                  </td>
-                  <td className="py-3.5 px-5 font-bold font-mono text-[#131921]">
-                    ${p.total_amount.toFixed(2)}
-                  </td>
-                  <td className="py-3.5 px-5">
-                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-[#E6F4F1] text-[#067D62] uppercase">
+                <tr key={p.purchase_id} className="hover:bg-slate-50">
+                  <td className="py-3 px-4 font-mono font-bold text-[#0F172A]">{p.purchase_invoice_no}</td>
+                  <td className="py-3 px-4 font-semibold">{p.supplier_name}</td>
+                  <td className="py-3 px-4 text-xs text-slate-500">{formatDateTimeIN(p.purchase_date)}</td>
+                  <td className="py-3 px-4 font-mono font-bold">{formatINR(p.total_amount)}</td>
+                  <td className="py-3 px-4 font-mono">{formatINR(p.amount_paid)}</td>
+                  <td className="py-3 px-4">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                        p.payment_status === 'Paid'
+                          ? 'bg-emerald-100 text-[#15803D]'
+                          : p.payment_status === 'Partial'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-red-100 text-[#B91C1C]'
+                      }`}
+                    >
                       {p.payment_status}
                     </span>
                   </td>
-                  <td className="py-3.5 px-5 text-right">
+                  <td className="py-3 px-4">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                        p.received_status === 'Received'
+                          ? 'bg-emerald-100 text-[#15803D]'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {p.received_status}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 text-right space-x-2">
+                    {isAdmin && p.received_status === 'Pending' && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkReceived(p)}
+                        className="px-2.5 py-1 rounded bg-[#15803D] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Receive Stock</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setSelectedPurchaseDetails(p)}
-                      className="sg-link inline-flex items-center gap-1.5 text-[14px] min-h-[44px] px-2 cursor-pointer"
+                      onClick={() => setDetails(p)}
+                      className="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-100 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <FileText className="w-4 h-4" />
-                      <span>View breakdown</span>
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Details</span>
                     </button>
                   </td>
                 </tr>
               ))}
-
               {purchases.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-12 px-5 text-center">
-                    <div className="space-y-1.5">
-                      <ShoppingCart className="w-8 h-8 text-[#565959] mx-auto" />
-                      <p className="text-[15px] font-semibold text-[#131921]">
-                        No purchase orders yet
-                      </p>
-                      <p className="text-[14px] text-[#565959]">
-                        Create a purchase order to receive stock from suppliers.
-                      </p>
-                    </div>
+                  <td colSpan={8} className="py-12 text-center text-slate-500">
+                    <ShoppingCart className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                    No purchase orders recorded yet.
                   </td>
                 </tr>
               )}
@@ -209,245 +230,156 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
 
       {/* Create Purchase Order Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-[#131921]/60 flex items-center justify-center p-4 z-50">
-          <div className="sg-card p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#D5D9D9]">
-              <div>
-                <h3 className="sg-section-title">Create supplier purchase order</h3>
-                <p className="text-[13px] text-[#565959]">
-                  Auto-increments product stock and records batch numbers upon confirmation.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                aria-label="Close modal"
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#565959] hover:text-[#131921] hover:bg-[#EAEDED] rounded-full cursor-pointer"
-              >
+        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+          <div className="ap-card p-6 max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="text-lg font-bold text-[#0F172A]">Create Purchase Order</h3>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[14px]">
+            <form onSubmit={handleCreate} className="space-y-4 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-bold text-[#131921] mb-1">Select Supplier *</label>
-                  <select
-                    value={selectedSupplierId}
-                    onChange={(e) => setSelectedSupplierId(Number(e.target.value))}
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921] cursor-pointer"
-                  >
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Supplier *</label>
+                  <select value={supplierId} onChange={(e) => setSupplierId(Number(e.target.value))} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg bg-white">
                     {suppliers.map((s) => (
-                      <option key={s.supplier_id} value={s.supplier_id}>
-                        {s.supplier_name} ({s.contact_person})
-                      </option>
+                      <option key={s.supplier_id} value={s.supplier_id}>{s.supplier_name}</option>
                     ))}
                   </select>
                 </div>
-
                 <div>
-                  <label className="block font-bold text-[#131921] mb-1">Notes / Memo</label>
-                  <input
-                    type="text"
-                    value={purchaseNotes}
-                    onChange={(e) => setPurchaseNotes(e.target.value)}
-                    placeholder="e.g. Regular weekly reorder batch"
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-                  />
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Receiving Status</label>
+                  <select value={receivedStatus} onChange={(e) => setReceivedStatus(e.target.value as any)} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg bg-white">
+                    <option value="Received">Received Immediately (Add to Stock)</option>
+                    <option value="Pending">Pending Delivery</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Notes</label>
+                  <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Invoice / delivery memo" className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
                 </div>
               </div>
 
-              <div className="space-y-2.5 pt-1">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[13px] font-bold text-[#565959] uppercase tracking-wider">
-                    Purchase Order Line Items
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleAddLineItem}
-                    className="sg-link text-[14px] inline-flex items-center gap-1 min-h-[44px] px-2 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Add item</span>
+                  <span className="text-xs font-bold uppercase text-slate-600">Purchase Line Items</span>
+                  <button type="button" onClick={addLine} className="text-xs font-semibold text-[#15803D] hover:underline inline-flex items-center gap-1 cursor-pointer">
+                    <Plus className="w-3.5 h-3.5" /> Add Line
                   </button>
                 </div>
 
-                <div className="space-y-2.5 max-h-64 overflow-y-auto">
-                  {lineItems.map((item, index) => (
-                    <div
-                      key={index}
-                      className="p-3 bg-[#EAEDED]/50 rounded-[8px] border border-[#D5D9D9] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-[14px]"
-                    >
-                      <div className="sm:col-span-4">
-                        <label className="block text-[12px] font-bold text-[#565959] mb-1">
-                          Product
-                        </label>
-                        <select
-                          value={item.product_id}
-                          onChange={(e) => handleProductChange(index, Number(e.target.value))}
-                          className="w-full min-h-[44px] px-2.5 py-1.5 bg-white border border-[#D5D9D9] rounded-[8px] text-[14px] text-[#131921] cursor-pointer"
-                        >
-                          {products.map((p) => (
-                            <option key={p.product_id} value={p.product_id}>
-                              {p.product_name} ({p.sku})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label className="block text-[12px] font-bold text-[#565959] mb-1">
-                          Qty
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          required
-                          value={item.quantity}
-                          onChange={(e) => {
-                            const updated = [...lineItems];
-                            updated[index].quantity = parseInt(e.target.value) || 1;
-                            setLineItems(updated);
-                          }}
-                          className="w-full min-h-[44px] px-2.5 py-1.5 bg-white border border-[#D5D9D9] rounded-[8px] text-[14px] font-mono text-[#131921]"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label className="block text-[12px] font-bold text-[#565959] mb-1">
-                          Unit Cost ($)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0.01"
-                          required
-                          value={item.unit_cost}
-                          onChange={(e) => {
-                            const updated = [...lineItems];
-                            updated[index].unit_cost = parseFloat(e.target.value) || 0;
-                            setLineItems(updated);
-                          }}
-                          className="w-full min-h-[44px] px-2.5 py-1.5 bg-white border border-[#D5D9D9] rounded-[8px] text-[14px] font-mono text-[#131921]"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-3">
-                        <label className="block text-[12px] font-bold text-[#565959] mb-1">
-                          Expiry Date
-                        </label>
-                        <input
-                          type="date"
-                          value={item.expiry_date}
-                          onChange={(e) => {
-                            const updated = [...lineItems];
-                            updated[index].expiry_date = e.target.value;
-                            setLineItems(updated);
-                          }}
-                          className="w-full min-h-[44px] px-2.5 py-1.5 bg-white border border-[#D5D9D9] rounded-[8px] text-[14px] text-[#131921] cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-1 text-right">
-                        {lineItems.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveLineItem(index)}
-                            aria-label="Remove line item"
-                            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#565959] hover:text-[#B12704] rounded-full cursor-pointer"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
+                {items.map((line, idx) => (
+                  <div key={idx} className="p-3 bg-slate-50 rounded-lg border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                    <div className="sm:col-span-4">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Product</label>
+                      <select value={line.product_id} onChange={(e) => updateProduct(idx, Number(e.target.value))} className="w-full min-h-[38px] px-2 bg-white border border-slate-300 rounded text-xs">
+                        {products.map((p) => (
+                          <option key={p.product_id} value={p.product_id}>{p.product_name} ({p.sku})</option>
+                        ))}
+                      </select>
                     </div>
-                  ))}
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Qty</label>
+                      <input type="number" step="any" min="0.01" required value={line.quantity} onChange={(e) => { const n = [...items]; n[idx].quantity = parseFloat(e.target.value) || 0; setItems(n); }} className="w-full min-h-[38px] px-2 bg-white border border-slate-300 rounded text-xs font-mono" />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Unit Cost (₹)</label>
+                      <input type="number" step="0.01" min="0" required value={line.unit_cost} onChange={(e) => { const n = [...items]; n[idx].unit_cost = parseFloat(e.target.value) || 0; setItems(n); }} className="w-full min-h-[38px] px-2 bg-white border border-slate-300 rounded text-xs font-mono" />
+                    </div>
+                    <div className="sm:col-span-1">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">GST %</label>
+                      <input type="number" step="0.1" min="0" value={line.gst_rate} onChange={(e) => { const n = [...items]; n[idx].gst_rate = parseFloat(e.target.value) || 0; setItems(n); }} className="w-full min-h-[38px] px-2 bg-white border border-slate-300 rounded text-xs font-mono" />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Expiry Date</label>
+                      <input type="date" value={line.expiry_date} onChange={(e) => { const n = [...items]; n[idx].expiry_date = e.target.value; setItems(n); }} className="w-full min-h-[38px] px-2 bg-white border border-slate-300 rounded text-xs" />
+                    </div>
+                    <div className="sm:col-span-1 text-right">
+                      {items.length > 1 && (
+                        <button type="button" onClick={() => setItems(items.filter((_, i) => i !== idx))} className="p-2 text-slate-400 hover:text-[#B91C1C] cursor-pointer">
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Payment Options */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Payment Status</label>
+                  <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as any)} className="w-full min-h-[40px] px-2.5 bg-white border border-slate-300 rounded-lg text-xs">
+                    <option value="Paid">Fully Paid</option>
+                    <option value="Partial">Partial Payment</option>
+                    <option value="Pending">Pending (Credit)</option>
+                  </select>
                 </div>
+                {paymentMode === 'Partial' && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Amount Paid (₹)</label>
+                    <input type="number" step="0.01" min="0" max={grandTotal} value={amountPaid} onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)} className="w-full min-h-[40px] px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono" />
+                  </div>
+                )}
+                {paymentMode !== 'Pending' && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Payment Method</label>
+                    <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full min-h-[40px] px-2.5 bg-white border border-slate-300 rounded-lg text-xs">
+                      <option value="Bank Transfer">Bank Transfer</option>
+                      <option value="UPI">UPI</option>
+                      <option value="Cash">Cash</option>
+                      <option value="Card">Card</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
-              <div className="p-3.5 bg-[#EAEDED]/60 rounded-[8px] border border-[#D5D9D9] flex items-center justify-between">
-                <span className="text-[15px] font-bold text-[#131921]">Total purchase amount:</span>
-                <span className="text-[20px] font-bold text-[#131921] font-mono">
-                  ${calculateTotal().toFixed(2)}
-                </span>
+              <div className="p-3.5 bg-[#0F172A] text-white rounded-lg flex flex-wrap justify-between items-center gap-2 text-sm">
+                <span>Subtotal: {formatINR(subtotal)} + GST: {formatINR(taxTotal)}</span>
+                <span className="text-lg font-bold font-mono text-amber-400">Total: {formatINR(grandTotal)}</span>
               </div>
 
-              <div className="pt-3 border-t border-[#D5D9D9] flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="sg-btn-secondary px-5 text-[14px] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="sg-btn-primary px-6 text-[14px] cursor-pointer"
-                >
-                  Receive inward stock
-                </button>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="ap-btn-secondary px-4 text-xs cursor-pointer">Cancel</button>
+                <button type="submit" className="ap-btn-primary px-5 text-xs cursor-pointer">Save Purchase Order</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* View Breakdown Modal */}
-      {selectedPurchaseDetails && (
-        <div className="fixed inset-0 bg-[#131921]/60 flex items-center justify-center p-4 z-50">
-          <div className="sg-card p-6 max-w-lg w-full shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#D5D9D9]">
+      {/* Breakdown Modal */}
+      {details && (
+        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+          <div className="ap-card p-6 max-w-lg w-full shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>
-                <h3 className="sg-section-title font-mono">
-                  {selectedPurchaseDetails.purchase_invoice_no}
-                </h3>
-                <p className="text-[14px] text-[#565959]">
-                  Supplier: {selectedPurchaseDetails.supplier_name}
-                </p>
+                <h3 className="text-lg font-bold font-mono">{details.purchase_invoice_no}</h3>
+                <p className="text-xs text-slate-500">{details.supplier_name} • {formatDateIN(details.purchase_date)}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPurchaseDetails(null)}
-                aria-label="Close modal"
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#565959] hover:text-[#131921] hover:bg-[#EAEDED] rounded-full cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <button type="button" onClick={() => setDetails(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer"><X className="w-5 h-5" /></button>
             </div>
-
-            <div className="divide-y divide-[#D5D9D9] max-h-64 overflow-y-auto text-[14px]">
-              {selectedPurchaseDetails.items.map((item, idx) => (
-                <div key={idx} className="py-3 flex items-center justify-between gap-2">
+            <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto text-xs">
+              {details.items.map((it, idx) => (
+                <div key={idx} className="py-2.5 flex justify-between gap-2">
                   <div>
-                    <p className="font-semibold text-[#131921]">{item.product_name}</p>
-                    <p className="text-[#565959] text-[13px]">
-                      Batch: {item.batch_number} | Exp: {item.expiry_date}
-                    </p>
+                    <p className="font-semibold text-[#0F172A]">{it.product_name}</p>
+                    <p className="text-slate-500">Batch: {it.batch_number} {it.expiry_date ? `• Exp: ${formatDateIN(it.expiry_date)}` : ''}</p>
                   </div>
                   <div className="text-right font-mono">
-                    <p className="font-bold text-[#131921]">
-                      {item.quantity} × ${item.unit_cost.toFixed(2)}
-                    </p>
-                    <p className="text-[#565959] font-semibold">${item.total_cost.toFixed(2)}</p>
+                    <p className="font-bold">{it.quantity} × {formatINR(it.unit_cost)} (+{it.gst_rate}% GST)</p>
+                    <p className="text-slate-600">{formatINR(it.total_cost)}</p>
                   </div>
                 </div>
               ))}
             </div>
-
-            <div className="p-3.5 bg-[#EAEDED]/60 rounded-[8px] border border-[#D5D9D9] flex items-center justify-between text-[15px] font-bold">
-              <span>Total received:</span>
-              <span className="font-mono text-[18px] text-[#131921]">
-                ${selectedPurchaseDetails.total_amount.toFixed(2)}
-              </span>
+            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex justify-between font-bold text-sm">
+              <span>Total Purchase</span>
+              <span className="font-mono">{formatINR(details.total_amount)}</span>
             </div>
-
-            <button
-              type="button"
-              onClick={() => setSelectedPurchaseDetails(null)}
-              className="w-full sg-btn-primary px-5 text-[15px] cursor-pointer"
-            >
-              Close
-            </button>
+            <button type="button" onClick={() => setDetails(null)} className="w-full ap-btn-primary text-xs cursor-pointer">Close</button>
           </div>
         </div>
       )}

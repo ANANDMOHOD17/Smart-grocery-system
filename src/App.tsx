@@ -1,260 +1,215 @@
-import React, { useState, useEffect } from 'react';
-import { dbService } from './services/dbStore';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Loader2 } from 'lucide-react';
 import {
   ActiveTab,
-  User,
-  UserRole,
-  Product,
   Category,
-  Supplier,
   Customer,
-  Sale,
+  DashboardData,
+  Expense,
+  Product,
   Purchase,
-  InventoryLog,
-  LowStockAlert,
-  ExpiryAlert,
-  ReorderSuggestion,
-  DashboardMetrics,
-  DailySalesData,
-  Discount,
+  Sale,
+  StoreNotification,
+  StoreSettings,
+  Supplier,
+  User,
 } from './types';
-import { TopHeader } from './components/TopHeader';
+import { api, getAuthToken, setAuthToken } from './services/api';
+import { LoginView } from './components/LoginView';
+import { Layout } from './components/Layout';
 import { DashboardView } from './components/DashboardView';
+import { BillingView } from './components/BillingView';
 import { ProductsView } from './components/ProductsView';
 import { CategoriesView } from './components/CategoriesView';
+import { InventoryView } from './components/InventoryView';
+import { ExpiryView } from './components/ExpiryView';
+import { PurchasesView } from './components/PurchasesView';
 import { SuppliersView } from './components/SuppliersView';
 import { CustomersView } from './components/CustomersView';
-import { PurchasesView } from './components/PurchasesView';
-import { SalesBillingView } from './components/SalesBillingView';
-import { InventoryView } from './components/InventoryView';
+import { ExpensesView } from './components/ExpensesView';
 import { ReportsView } from './components/ReportsView';
-import { DbmsVivaModal } from './components/DbmsVivaModal';
 import { SettingsView } from './components/SettingsView';
-import { LoginModal } from './components/LoginModal';
+import { ToastContainer, ToastMessage } from './components/Toast';
 
 export default function App() {
-  // Navigation & Auth State
+  const [user, setUser] = useState<User | null>(null);
+  const [bootstrapping, setBootstrapping] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
-  const [currentUser, setCurrentUser] = useState<User>(dbService.getCurrentUser());
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
-  const [isVivaModalOpen, setIsVivaModalOpen] = useState<boolean>(false);
-  const [globalSearch, setGlobalSearch] = useState<string>('');
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  // Core Relational Entities (3NF)
+  // Store state loaded from backend SQL database
+  const [settings, setSettings] = useState<StoreSettings | null>(null);
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [dashboardLoading, setDashboardLoading] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [discounts, setDiscounts] = useState<Discount[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
-  const [logs, setLogs] = useState<InventoryLog[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [notifications, setNotifications] = useState<StoreNotification[]>([]);
 
-  // Computed Views & Alerts
-  const [metrics, setMetrics] = useState<DashboardMetrics>({
-    totalProducts: 12450,
-    totalProductsChange: '+45 this week',
-    totalCustomers: 8902,
-    totalCustomersChange: '+120 today',
-    todaySales: 24890,
-    todaySalesChange: '+15% vs yesterday',
-    stockPercentage: 86,
-    stockPercentageChange: '-2% below target',
-  });
-  const [chartData, setChartData] = useState<DailySalesData[]>([]);
-  const [lowStockAlerts, setLowStockAlerts] = useState<LowStockAlert[]>([]);
-  const [expiryAlerts, setExpiryAlerts] = useState<ExpiryAlert[]>([]);
-  const [reorderSuggestions, setReorderSuggestions] = useState<ReorderSuggestion[]>([]);
-
-  // Synchronize state from database service
-  const refreshDatabaseState = () => {
-    setProducts(dbService.getProducts());
-    setCategories(dbService.getCategories());
-    setSuppliers(dbService.getSuppliers());
-    setCustomers(dbService.getCustomers());
-    setDiscounts(dbService.getDiscounts());
-    setPurchases(dbService.getPurchases());
-    setSales(dbService.getSales());
-    setLogs(dbService.getInventoryLogs());
-    setMetrics(dbService.getDashboardMetrics());
-    setChartData(dbService.getDailySalesTrend());
-    setLowStockAlerts(dbService.getLowStockAlerts());
-    setExpiryAlerts(dbService.getExpiryAlerts());
-    setReorderSuggestions(dbService.getReorderSuggestions());
-  };
-
-  useEffect(() => {
-    refreshDatabaseState();
-    const unsubscribe = dbService.subscribe(() => {
-      refreshDatabaseState();
-    });
-    return () => unsubscribe();
+  const notify = useCallback((type: 'success' | 'error' | 'info', message: string) => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev, { id, type, message }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
   }, []);
 
-  // Handlers for Product CRUD
-  const handleAddProduct = (prod: Omit<Product, 'product_id'>) => {
-    dbService.addProduct(prod);
-    refreshDatabaseState();
+  const loadAllStoreData = useCallback(async () => {
+    setDashboardLoading(true);
+    try {
+      const [
+        settingsRes,
+        dashRes,
+        prodRes,
+        catRes,
+        supRes,
+        custRes,
+        purRes,
+        saleRes,
+        expRes,
+        notifRes,
+      ] = await Promise.all([
+        api.getSettings(),
+        api.getDashboard(),
+        api.getProducts(),
+        api.getCategories(),
+        api.getSuppliers(),
+        api.getCustomers(),
+        api.getPurchases(),
+        api.getSales(),
+        api.getExpenses(),
+        api.getNotifications(),
+      ]);
+      setSettings(settingsRes);
+      setDashboard(dashRes);
+      setProducts(prodRes);
+      setCategories(catRes);
+      setSuppliers(supRes);
+      setCustomers(custRes);
+      setPurchases(purRes);
+      setSales(saleRes);
+      setExpenses(expRes);
+      setNotifications(notifRes);
+    } catch (err: any) {
+      if (err.status === 401) {
+        setAuthToken(null);
+        setUser(null);
+      } else {
+        notify('error', err.message || 'Failed to sync with Aditya Provisions backend.');
+      }
+    } finally {
+      setDashboardLoading(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    const init = async () => {
+      const token = getAuthToken();
+      if (!token) {
+        setBootstrapping(false);
+        return;
+      }
+      try {
+        const res = await api.getMe();
+        setUser(res.user);
+      } catch {
+        setAuthToken(null);
+      } finally {
+        setBootstrapping(false);
+      }
+    };
+    init();
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      loadAllStoreData();
+    }
+  }, [user, loadAllStoreData]);
+
+  const handleLogout = () => {
+    setAuthToken(null);
+    setUser(null);
+    setActiveTab('dashboard');
   };
 
-  const handleUpdateProduct = (id: number, prod: Partial<Product>) => {
-    dbService.updateProduct(id, prod);
-    refreshDatabaseState();
-  };
-
-  const handleDeleteProduct = (id: number) => {
-    dbService.deleteProduct(id);
-    refreshDatabaseState();
-  };
-
-  // Handlers for Category CRUD
-  const handleAddCategory = (cat: Omit<Category, 'category_id'>) => {
-    dbService.addCategory(cat);
-    refreshDatabaseState();
-  };
-
-  const handleUpdateCategory = (id: number, cat: Partial<Category>) => {
-    dbService.updateCategory(id, cat);
-    refreshDatabaseState();
-  };
-
-  const handleDeleteCategory = (id: number) => {
-    dbService.deleteCategory(id);
-    refreshDatabaseState();
-  };
-
-  // Handlers for Supplier CRUD
-  const handleAddSupplier = (sup: Omit<Supplier, 'supplier_id'>) => {
-    dbService.addSupplier(sup);
-    refreshDatabaseState();
-  };
-
-  const handleUpdateSupplier = (id: number, sup: Partial<Supplier>) => {
-    dbService.updateSupplier(id, sup);
-    refreshDatabaseState();
-  };
-
-  const handleDeleteSupplier = (id: number) => {
-    dbService.deleteSupplier(id);
-    refreshDatabaseState();
-  };
-
-  // Handlers for Customer CRUD
-  const handleAddCustomer = (cust: Omit<Customer, 'customer_id'>) => {
-    dbService.addCustomer(cust);
-    refreshDatabaseState();
-  };
-
-  const handleUpdateCustomer = (id: number, cust: Partial<Customer>) => {
-    dbService.updateCustomer(id, cust);
-    refreshDatabaseState();
-  };
-
-  // Handler for Inward Stock Purchase Order (Trigger updates product quantity)
-  const handleCreatePurchase = (data: {
-    supplier_id: number;
-    notes?: string;
-    items: {
-      product_id: number;
-      quantity: number;
-      unit_cost: number;
-      batch_number?: string;
-      expiry_date?: string;
-    }[];
-  }) => {
-    dbService.createPurchaseOrder(data);
-    refreshDatabaseState();
-  };
-
-  // Handler for Sales POS (Atomic Transaction with stock decrement trigger)
-  const handleProcessSale = (data: {
-    customer_id?: number | null;
-    items: { product_id: number; quantity: number }[];
-    discount_code?: string;
-    payment_method: any;
-    tax_rate?: number;
-  }) => {
-    const saleResult = dbService.processSaleTransaction(data);
-    refreshDatabaseState();
-    return saleResult;
-  };
-
-  // Handler for Inventory Adjustment
-  const handleAdjustStock = (
-    productId: number,
-    changeQty: number,
-    changeType: InventoryLog['change_type'],
-    remarks: string
-  ) => {
-    dbService.adjustStock(productId, changeQty, changeType, remarks);
-    refreshDatabaseState();
-  };
-
-  // Quick reorder trigger
-  const handleQuickReorder = (suggestion: ReorderSuggestion) => {
-    const prod = products.find((p) => p.product_id === suggestion.product_id);
-    if (!prod) return;
-
-    dbService.createPurchaseOrder({
-      supplier_id: suggestion.supplier_id,
-      notes: `Automated Reorder based on Low-Stock Trigger for ${suggestion.product_name}`,
-      items: [
-        {
-          product_id: suggestion.product_id,
-          quantity: suggestion.suggested_order_qty,
-          unit_cost: prod.purchase_price,
-          batch_number: `B-${Math.floor(100 + Math.random() * 900)}`,
-          expiry_date: '2026-10-31',
-        },
-      ],
-    });
-
-    refreshDatabaseState();
-    alert(
-      `Purchase order of ${suggestion.suggested_order_qty} units placed with ${suggestion.supplier_name}! Inventory stock updated.`
+  const handleMarkNotificationRead = async (id: number) => {
+    await api.markNotificationRead(id);
+    setNotifications((prev) =>
+      prev.map((n) => (n.notification_id === id ? { ...n, is_read: true } : n))
     );
   };
 
-  // User Switcher
-  const handleSwitchUserRole = (role: UserRole) => {
-    const newUser = dbService.switchUser(role);
-    setCurrentUser(newUser);
+  const handleMarkAllRead = async () => {
+    await api.markAllNotificationsRead();
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
   };
 
-  // Reset database to initial sample data
-  const handleResetDatabase = () => {
-    dbService.resetDatabase();
-    refreshDatabaseState();
-  };
+  if (bootstrapping) {
+    return (
+      <div className="min-h-screen bg-[#0F172A] text-white flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-8 h-8 animate-spin text-emerald-400" />
+        <p className="text-sm font-semibold">Loading Aditya Provisions – Store Management...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <>
+        <LoginView
+          onLoginSuccess={(loggedInUser) => {
+            setUser(loggedInUser);
+            setActiveTab('dashboard');
+          }}
+        />
+        <ToastContainer
+          toasts={toasts}
+          onDismiss={(id) => setToasts((p) => p.filter((t) => t.id !== id))}
+        />
+      </>
+    );
+  }
+
+  const isAdmin = user.role === 'Admin';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#EAEDED] font-sans antialiased text-[#131921]">
-      {/* 72px Dark Top Header */}
-      <TopHeader
+    <>
+      <Layout
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        currentUser={currentUser}
-        onSwitchUser={handleSwitchUserRole}
-        onOpenLogin={() => setIsLoginModalOpen(true)}
-        searchQuery={globalSearch}
-        setSearchQuery={setGlobalSearch}
-        lowStockAlerts={lowStockAlerts}
-        expiryAlerts={expiryAlerts}
-        onOpenViva={() => setIsVivaModalOpen(true)}
-      />
-
-      {/* Main Content Area */}
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        user={user}
+        settings={settings}
+        notifications={notifications}
+        onMarkNotificationRead={handleMarkNotificationRead}
+        onMarkAllRead={handleMarkAllRead}
+        onLogout={handleLogout}
+      >
         {activeTab === 'dashboard' && (
           <DashboardView
-            metrics={metrics}
-            chartData={chartData}
-            lowStockAlerts={lowStockAlerts}
-            expiryAlerts={expiryAlerts}
-            recentSales={sales}
+            data={dashboard}
+            loading={dashboardLoading}
+            userRole={user.role}
+            onRefresh={loadAllStoreData}
             setActiveTab={setActiveTab}
-            onRefresh={refreshDatabaseState}
-            onSelectSale={() => setActiveTab('sales')}
+          />
+        )}
+
+        {activeTab === 'billing' && (
+          <BillingView
+            products={products}
+            categories={categories}
+            customers={customers}
+            sales={sales}
+            settings={settings}
+            userRole={user.role}
+            onSaleCompleted={loadAllStoreData}
+            onCustomerCreated={loadAllStoreData}
+            notify={notify}
           />
         )}
 
@@ -263,120 +218,80 @@ export default function App() {
             products={products}
             categories={categories}
             suppliers={suppliers}
-            userRole={currentUser.role}
-            onAddProduct={handleAddProduct}
-            onUpdateProduct={handleUpdateProduct}
-            onDeleteProduct={handleDeleteProduct}
+            userRole={user.role}
+            onRefresh={loadAllStoreData}
+            notify={notify}
           />
         )}
 
-        {activeTab === 'categories' && (
+        {activeTab === 'categories' && isAdmin && (
           <CategoriesView
             categories={categories}
-            userRole={currentUser.role}
-            onAddCategory={handleAddCategory}
-            onUpdateCategory={handleUpdateCategory}
-            onDeleteCategory={handleDeleteCategory}
+            userRole={user.role}
+            onRefresh={loadAllStoreData}
+            notify={notify}
           />
         )}
 
-        {activeTab === 'suppliers' && (
+        {activeTab === 'inventory' && (
+          <InventoryView onRefreshGlobal={loadAllStoreData} notify={notify} />
+        )}
+
+        {activeTab === 'expiry' && (
+          <ExpiryView onRefreshGlobal={loadAllStoreData} notify={notify} />
+        )}
+
+        {activeTab === 'purchases' && isAdmin && (
+          <PurchasesView
+            purchases={purchases}
+            suppliers={suppliers}
+            products={products}
+            userRole={user.role}
+            onRefresh={loadAllStoreData}
+            notify={notify}
+          />
+        )}
+
+        {activeTab === 'suppliers' && isAdmin && (
           <SuppliersView
             suppliers={suppliers}
-            userRole={currentUser.role}
-            onAddSupplier={handleAddSupplier}
-            onUpdateSupplier={handleUpdateSupplier}
-            onDeleteSupplier={handleDeleteSupplier}
+            userRole={user.role}
+            onRefresh={loadAllStoreData}
+            notify={notify}
           />
         )}
 
         {activeTab === 'customers' && (
           <CustomersView
             customers={customers}
-            userRole={currentUser.role}
-            onAddCustomer={handleAddCustomer}
-            onUpdateCustomer={handleUpdateCustomer}
+            onRefresh={loadAllStoreData}
+            notify={notify}
           />
         )}
 
-        {activeTab === 'purchases' && (
-          <PurchasesView
-            purchases={purchases}
-            suppliers={suppliers}
-            products={products}
-            userRole={currentUser.role}
-            onCreatePurchase={handleCreatePurchase}
+        {activeTab === 'expenses' && isAdmin && (
+          <ExpensesView
+            expenses={expenses}
+            onRefresh={loadAllStoreData}
+            notify={notify}
           />
         )}
 
-        {activeTab === 'sales' && (
-          <SalesBillingView
-            products={products}
-            customers={customers}
-            discounts={discounts}
-            sales={sales}
-            onProcessSale={handleProcessSale}
+        {activeTab === 'reports' && isAdmin && <ReportsView notify={notify} />}
+
+        {activeTab === 'settings' && isAdmin && (
+          <SettingsView
+            settings={settings}
+            onRefresh={loadAllStoreData}
+            notify={notify}
           />
         )}
+      </Layout>
 
-        {activeTab === 'inventory' && (
-          <InventoryView
-            products={products}
-            logs={logs}
-            lowStockAlerts={lowStockAlerts}
-            expiryAlerts={expiryAlerts}
-            reorderSuggestions={reorderSuggestions}
-            userRole={currentUser.role}
-            onAdjustStock={handleAdjustStock}
-            onQuickReorder={handleQuickReorder}
-          />
-        )}
-
-        {activeTab === 'reports' && (
-          <ReportsView products={products} sales={sales} categories={categories} />
-        )}
-
-        {activeTab === 'dbms_viva' && (
-          <div className="sg-card p-8 flex items-center justify-center">
-            <button
-              type="button"
-              onClick={() => setIsVivaModalOpen(true)}
-              className="sg-btn-primary px-6 py-2.5 text-[15px] cursor-pointer"
-            >
-              Open DBMS Viva, Schema & SQL Console
-            </button>
-          </div>
-        )}
-
-        {activeTab === 'settings' && (
-          <SettingsView currentUser={currentUser} onResetDatabase={handleResetDatabase} />
-        )}
-      </main>
-
-      {/* DBMS Viva & SQL Console Modal */}
-      <DbmsVivaModal
-        isOpen={isVivaModalOpen || activeTab === 'dbms_viva'}
-        onClose={() => {
-          setIsVivaModalOpen(false);
-          if (activeTab === 'dbms_viva') {
-            setActiveTab('dashboard');
-          }
-        }}
-        products={products}
-        categories={categories}
-        suppliers={suppliers}
-        sales={sales}
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((p) => p.filter((t) => t.id !== id))}
       />
-
-      {/* User Login & Role Switcher Modal */}
-      <LoginModal
-        isOpen={isLoginModalOpen}
-        onLogin={(role) => {
-          handleSwitchUserRole(role);
-          setIsLoginModalOpen(false);
-        }}
-        onClose={() => setIsLoginModalOpen(false)}
-      />
-    </div>
+    </>
   );
 }

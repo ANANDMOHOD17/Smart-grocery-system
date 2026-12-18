@@ -3,13 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Smart Grocery - Store Management System</title>
+    <title>Aditya Provisions – Store Management</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛒</text></svg>" />
-    <!-- Fonts: DM Sans (400, 600, 700) & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <!-- Tailwind CSS -->
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
@@ -19,145 +17,112 @@
               sans: ['"DM Sans"', 'system-ui', '-apple-system', 'sans-serif'],
               mono: ['"JetBrains Mono"', 'monospace'],
             },
-            colors: {
-              sg: {
-                header: '#131921',
-                dark: '#232F3E',
-                orange: '#FF9900',
-                primary: '#FFD814',
-                primaryBorder: '#FCD200',
-                bg: '#EAEDED',
-                card: '#FFFFFF',
-                border: '#D5D9D9',
-                text: '#131921',
-                muted: '#565959',
-                link: '#007185',
-                danger: '#B12704',
-                brown: '#8A4B08',
-                success: '#067D62',
-              }
-            }
-          }
-        }
-      }
+          },
+        },
+      };
     </script>
     <style>
       :root {
-        --sg-header: #131921;
-        --sg-secondary-dark: #232F3E;
-        --sg-accent-orange: #FF9900;
-        --sg-primary-btn: #FFD814;
-        --sg-primary-btn-hover: #F7CA00;
-        --sg-primary-btn-border: #FCD200;
-        --sg-page-bg: #EAEDED;
-        --sg-card-bg: #FFFFFF;
-        --sg-border: #D5D9D9;
-        --sg-text: #131921;
-        --sg-text-muted: #565959;
-        --sg-link: #007185;
-        --sg-danger: #B12704;
-        --sg-brown: #8A4B08;
-        --sg-success: #067D62;
-        --sg-font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
-        --sg-text-page: 40px;
-        --sg-text-section: 22px;
-        --sg-text-body: 15px;
-        --sg-radius-card: 8px;
+        --ap-navy: #0F172A;
+        --ap-navy-soft: #1E293B;
+        --ap-green: #15803D;
+        --ap-green-hover: #166534;
+        --ap-amber: #D97706;
+        --ap-bg: #F3F5F7;
+        --ap-card: #FFFFFF;
+        --ap-border: #E2E8F0;
+        --ap-text: #0F172A;
+        --ap-muted: #475569;
+        --ap-danger: #B91C1C;
       }
 
       html, body {
-        font-family: var(--sg-font-sans);
-        font-size: var(--sg-text-body);
+        font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+        font-size: 15px;
         line-height: 1.5;
-        background-color: var(--sg-page-bg);
-        color: var(--sg-text);
+        background-color: var(--ap-bg);
+        color: var(--ap-text);
         margin: 0;
         padding: 0;
         -webkit-font-smoothing: antialiased;
       }
 
-      /* Accessible keyboard focus ring */
       :focus-visible {
-        outline: 2px solid var(--sg-accent-orange);
+        outline: 2px solid var(--ap-amber);
         outline-offset: 2px;
       }
 
-      /* Reusable component tokens */
-      .sg-card {
-        background-color: var(--sg-card-bg);
-        border: 1px solid var(--sg-border);
-        border-radius: var(--sg-radius-card);
+      .ap-card {
+        background-color: var(--ap-card);
+        border: 1px solid var(--ap-border);
+        border-radius: 10px;
       }
 
-      .sg-page-title {
-        font-size: clamp(28px, 4vw, var(--sg-text-page));
-        line-height: 1.15;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        color: var(--sg-text);
-      }
-
-      .sg-section-title {
-        font-size: var(--sg-text-section);
-        line-height: 1.25;
-        font-weight: 700;
-        letter-spacing: -0.01em;
-        color: var(--sg-text);
-      }
-
-      .sg-btn-primary {
-        background-color: var(--sg-primary-btn);
-        border: 1px solid var(--sg-primary-btn-border);
-        color: var(--sg-text);
+      .ap-btn-primary {
+        background-color: var(--ap-green);
+        color: #FFFFFF;
         font-weight: 600;
-        border-radius: 9999px;
+        border-radius: 8px;
         min-height: 44px;
-        transition: background-color 150ms ease, box-shadow 150ms ease;
+        transition: background-color 150ms ease;
       }
-      .sg-btn-primary:hover:not(:disabled) {
-        background-color: var(--sg-primary-btn-hover);
+      .ap-btn-primary:hover:not(:disabled) {
+        background-color: var(--ap-green-hover);
       }
-      .sg-btn-primary:disabled {
+      .ap-btn-primary:disabled {
         opacity: 0.5;
         cursor: not-allowed;
       }
 
-      .sg-btn-secondary {
-        background-color: var(--sg-card-bg);
-        border: 1px solid var(--sg-border);
-        color: var(--sg-text);
+      .ap-btn-secondary {
+        background-color: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        color: var(--ap-text);
         font-weight: 600;
-        border-radius: 9999px;
+        border-radius: 8px;
         min-height: 44px;
-        transition: background-color 150ms ease, border-color 150ms ease;
+        transition: background-color 150ms ease;
       }
-      .sg-btn-secondary:hover:not(:disabled) {
-        background-color: #F7F9F9;
-        border-color: #ADB5BD;
-      }
-
-      .sg-link {
-        color: var(--sg-link);
-        font-weight: 600;
-      }
-      .sg-link:hover {
-        text-decoration: underline;
+      .ap-btn-secondary:hover:not(:disabled) {
+        background-color: #F8FAFC;
       }
 
-      /* Custom scrollbars */
       ::-webkit-scrollbar {
         width: 7px;
         height: 7px;
       }
       ::-webkit-scrollbar-track {
-        background: var(--sg-page-bg);
+        background: #F1F5F9;
       }
       ::-webkit-scrollbar-thumb {
-        background: #B8BEC2;
+        background: #CBD5E1;
         border-radius: 4px;
       }
       ::-webkit-scrollbar-thumb:hover {
-        background: #8D9499;
+        background: #94A3B8;
+      }
+
+      @media print {
+        body * {
+          visibility: hidden !important;
+        }
+        #printable-document, #printable-document * {
+          visibility: visible !important;
+        }
+        #printable-document {
+          position: absolute !important;
+          left: 0 !important;
+          top: 0 !important;
+          width: 100% !important;
+          margin: 0 !important;
+          padding: 12px !important;
+          border: none !important;
+          box-shadow: none !important;
+          background: #FFFFFF !important;
+        }
+        .no-print {
+          display: none !important;
+        }
       }
     </style>
   </head>

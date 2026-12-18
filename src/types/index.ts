@@ -1,5 +1,7 @@
 export type UserRole = 'Admin' | 'Staff';
 
+export type PaymentMethod = 'Cash' | 'UPI' | 'Card' | 'Bank Transfer' | 'Credit / Udhaar';
+
 export interface User {
   user_id: number;
   username: string;
@@ -11,10 +13,40 @@ export interface User {
   created_at?: string;
 }
 
+export interface StoreSettings {
+  setting_id: number;
+  store_name: string;
+  application_name: string;
+  store_type: string;
+  store_logo?: string;
+  address: string;
+  phone: string;
+  email: string;
+  gstin: string;
+  opening_time: string;
+  closing_time: string;
+  country: string;
+  currency: string;
+  currency_symbol: string;
+  language: string;
+  timezone: string;
+  date_format: string;
+  time_format: string;
+  invoice_prefix: string;
+  invoice_footer: string;
+  gst_enabled: boolean;
+  default_gst_rate: number;
+  enabled_payment_methods: PaymentMethod[];
+  low_stock_threshold: number;
+  expiry_alert_days: number;
+  updated_at?: string;
+}
+
 export interface Category {
   category_id: number;
   category_name: string;
   description: string;
+  default_gst_rate: number;
   icon_name: string;
   color_code: string;
   status: 'Active' | 'Inactive';
@@ -26,14 +58,17 @@ export interface Supplier {
   supplier_id: number;
   supplier_name: string;
   contact_person: string;
-  email: string;
   phone: string;
+  email: string;
   address: string;
   city: string;
+  gstin: string;
+  outstanding_balance: number;
   lead_time_days: number;
   status: 'Active' | 'Inactive';
   created_at?: string;
   total_purchases_amount?: number;
+  purchase_count?: number;
 }
 
 export type ProductStatus = 'In Stock' | 'Low Stock' | 'Out of Stock' | 'Discontinued';
@@ -41,46 +76,75 @@ export type ProductStatus = 'In Stock' | 'Low Stock' | 'Out of Stock' | 'Discont
 export interface Product {
   product_id: number;
   sku: string;
+  barcode?: string | null;
   product_name: string;
+  brand?: string;
+  image_url?: string;
   category_id: number;
   supplier_id: number;
   category_name?: string;
   supplier_name?: string;
-  barcode: string;
   unit: string;
   purchase_price: number;
   selling_price: number;
+  mrp: number;
+  gst_rate: number;
   quantity: number;
   min_stock: number;
-  manufacturing_date?: string;
-  expiry_date?: string;
+  manufacturing_date?: string | null;
+  expiry_date?: string | null;
   batch_number?: string;
   status: ProductStatus;
+  is_expired?: boolean;
+  is_expiring_soon?: boolean;
+  days_remaining?: number | null;
+  stock_value?: number;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface StockBatch {
+  batch_id: number;
+  product_id: number;
+  product_name?: string;
+  sku?: string;
+  unit?: string;
+  category_name?: string;
+  batch_number: string;
+  purchase_id?: number | null;
+  quantity_received: number;
+  quantity_remaining: number;
+  purchase_price: number;
+  manufacturing_date?: string | null;
+  expiry_date?: string | null;
+  days_remaining?: number | null;
+  stock_value?: number;
 }
 
 export interface Customer {
   customer_id: number;
   customer_name: string;
-  phone: string;
+  mobile: string;
   email: string;
+  address: string;
+  total_purchases: number;
+  total_payments: number;
+  outstanding_balance: number;
   loyalty_points: number;
-  total_spent: number;
-  created_at?: string;
+  registered_at?: string;
   order_count?: number;
 }
 
-export interface Discount {
-  discount_id: number;
-  discount_code: string;
-  discount_name: string;
-  discount_type: 'Percentage' | 'Fixed';
-  discount_value: number;
-  min_purchase_amount: number;
-  start_date: string;
-  end_date: string;
-  status: 'Active' | 'Expired' | 'Disabled';
+export interface CustomerCredit {
+  credit_id: number;
+  customer_id: number;
+  sale_id?: number | null;
+  transaction_type: 'CREDIT_GIVEN' | 'PAYMENT_RECEIVED';
+  amount: number;
+  balance_after: number;
+  payment_method: string;
+  notes: string;
+  created_at: string;
 }
 
 export interface PurchaseItem {
@@ -89,11 +153,15 @@ export interface PurchaseItem {
   product_id: number;
   product_name?: string;
   sku?: string;
+  unit?: string;
   quantity: number;
   unit_cost: number;
+  gst_rate: number;
+  tax_amount: number;
   total_cost: number;
   batch_number?: string;
-  expiry_date?: string;
+  manufacturing_date?: string | null;
+  expiry_date?: string | null;
 }
 
 export interface Purchase {
@@ -104,8 +172,12 @@ export interface Purchase {
   user_id: number;
   user_name?: string;
   purchase_date: string;
+  subtotal: number;
+  tax_amount: number;
   total_amount: number;
+  amount_paid: number;
   payment_status: 'Paid' | 'Partial' | 'Pending';
+  received_status: 'Received' | 'Pending';
   notes?: string;
   items: PurchaseItem[];
 }
@@ -114,22 +186,33 @@ export interface SaleItem {
   sale_item_id?: number;
   sale_id?: number;
   product_id: number;
-  product_name?: string;
+  batch_id?: number | null;
+  product_name: string;
   sku?: string;
+  unit?: string;
   quantity: number;
   unit_price: number;
+  mrp: number;
+  gst_rate: number;
+  tax_amount: number;
+  discount_amount: number;
   total_price: number;
+  cost_price: number;
 }
 
-export type SaleStatus = 'COMPLETED' | 'REFUNDED' | 'PENDING' | 'CANCELLED';
-
-export interface Payment {
+export interface PaymentRecord {
   payment_id: number;
-  sale_id: number;
-  payment_method: 'Cash' | 'Card' | 'UPI' | 'Digital Wallet' | 'Store Credit';
+  reference_type: 'SALE' | 'PURCHASE' | 'CREDIT_COLLECTION';
+  reference_id: string;
+  sale_id?: number | null;
+  purchase_id?: number | null;
+  customer_id?: number | null;
+  supplier_id?: number | null;
+  payment_method: PaymentMethod;
   amount_paid: number;
   payment_date: string;
   payment_reference?: string;
+  notes?: string;
   status: 'Success' | 'Failed' | 'Refunded';
 }
 
@@ -137,101 +220,142 @@ export interface Sale {
   sale_id: number;
   invoice_no: string;
   customer_id?: number | null;
-  customer_name?: string;
+  customer_name: string;
+  customer_mobile?: string;
   user_id: number;
   user_name?: string;
   sale_date: string;
   subtotal: number;
   discount_amount: number;
-  discount_id?: number | null;
   discount_code?: string;
   tax_amount: number;
   total_amount: number;
-  status: SaleStatus;
+  amount_paid: number;
+  balance_due: number;
+  payment_method: PaymentMethod;
+  payment_status: 'Paid' | 'Partial' | 'Unpaid';
+  status: 'COMPLETED' | 'REFUNDED' | 'CANCELLED';
+  notes?: string;
   items: SaleItem[];
-  payment?: Payment;
+  payment?: PaymentRecord | null;
 }
 
-export interface InventoryLog {
-  log_id: number;
+export interface InventoryMovement {
+  movement_id: number;
   product_id: number;
+  batch_id?: number | null;
   product_name?: string;
   sku?: string;
-  change_type: 'PURCHASE' | 'SALE' | 'ADJUSTMENT' | 'DAMAGE' | 'EXPIRED_RETURN';
+  movement_type:
+    | 'STOCK_ADDED'
+    | 'STOCK_SOLD'
+    | 'STOCK_ADJUSTED'
+    | 'STOCK_DAMAGED'
+    | 'STOCK_EXPIRED'
+    | 'STOCK_RETURNED';
   quantity_changed: number;
   balance_quantity: number;
   reference_id: string;
+  user_id?: number | null;
+  user_name?: string;
   notes: string;
-  logged_at: string;
+  created_at: string;
 }
 
-export interface LowStockAlert {
-  product_id: number;
-  sku: string;
-  product_name: string;
-  category_name: string;
-  supplier_name: string;
-  supplier_phone?: string;
-  quantity: number;
-  min_stock: number;
-  reorder_deficit: number;
-  purchase_price: number;
-  selling_price: number;
-}
-
-export interface ExpiryAlert {
-  product_id: number;
-  sku: string;
-  product_name: string;
-  category_name: string;
-  batch_number: string;
-  expiry_date: string;
-  days_remaining: number;
-  quantity: number;
-  potential_loss: number;
-}
-
-export interface ReorderSuggestion {
-  product_id: number;
-  sku: string;
-  product_name: string;
-  category_name: string;
-  supplier_id: number;
-  supplier_name: string;
-  lead_time_days: number;
-  current_stock: number;
-  min_stock: number;
-  suggested_order_qty: number;
-  estimated_cost: number;
-}
-
-export interface DashboardMetrics {
-  totalProducts: number;
-  totalProductsChange: string;
-  totalCustomers: number;
-  totalCustomersChange: string;
-  todaySales: number;
-  todaySalesChange: string;
-  stockPercentage: number;
-  stockPercentageChange: string;
-}
-
-export interface DailySalesData {
-  day: string;
-  fullDate: string;
+export interface Expense {
+  expense_id: number;
+  category: string;
   amount: number;
-  isToday?: boolean;
+  expense_date: string;
+  payment_method: 'Cash' | 'UPI' | 'Card' | 'Bank Transfer';
+  description: string;
+  user_id?: number | null;
+  user_name?: string;
+  created_at?: string;
 }
 
-export type ActiveTab = 
+export interface StoreNotification {
+  notification_id: number;
+  type: 'LOW_STOCK' | 'OUT_OF_STOCK' | 'EXPIRY' | 'CREDIT_DUE' | 'SYSTEM';
+  severity: 'critical' | 'warning' | 'info';
+  title: string;
+  message: string;
+  related_entity?: string;
+  related_id?: number | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface DashboardData {
+  cards: {
+    today_sales: number;
+    yesterday_sales: number;
+    today_orders: number;
+    yesterday_orders: number;
+    total_products: number;
+    total_inventory_value: number;
+    low_stock_count: number;
+    expiring_count: number;
+    today_profit: number;
+    yesterday_profit: number;
+    total_customers: number;
+  };
+  today_overview: {
+    total_sales: number;
+    cash_sales: number;
+    upi_sales: number;
+    card_sales: number;
+    bank_sales: number;
+    credit_sales: number;
+    sales_growth_pct: number | null;
+  };
+  charts: {
+    daily: { label: string; date: string; amount: number; isCurrent: boolean }[];
+    weekly: { label: string; date: string; amount: number; isCurrent: boolean }[];
+    monthly: { label: string; date: string; amount: number; isCurrent: boolean }[];
+    yearly: { label: string; date: string; amount: number; isCurrent: boolean }[];
+  };
+  low_stock_alerts: {
+    product_id: number;
+    sku: string;
+    product_name: string;
+    category_name: string;
+    supplier_name: string;
+    quantity: number;
+    min_stock: number;
+    unit: string;
+  }[];
+  expiry_alerts: {
+    product_id: number;
+    sku: string;
+    product_name: string;
+    category_name: string;
+    batch_number: string;
+    expiry_date: string;
+    days_remaining: number;
+    quantity: number;
+    stock_value: number;
+  }[];
+  recent_transactions: Sale[];
+  top_products: {
+    product_id: number;
+    product_name: string;
+    quantity_sold: number;
+    revenue: number;
+    profit: number;
+  }[];
+}
+
+export type ActiveTab =
   | 'dashboard'
+  | 'billing'
   | 'products'
   | 'categories'
+  | 'inventory'
+  | 'expiry'
+  | 'purchases'
   | 'suppliers'
   | 'customers'
-  | 'purchases'
-  | 'sales'
-  | 'inventory'
+  | 'expenses'
   | 'reports'
-  | 'dbms_viva'
   | 'settings';

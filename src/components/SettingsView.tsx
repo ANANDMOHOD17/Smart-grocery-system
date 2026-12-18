@@ -1,157 +1,376 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Store,
-  RotateCcw,
   Save,
-  CheckCircle2,
-  Database,
+  Download,
+  Trash2,
+  RotateCcw,
+  Users,
+  UserPlus,
+  Shield,
   Sliders,
 } from 'lucide-react';
-import { User } from '../types';
+import { PaymentMethod, StoreSettings, User } from '../types';
+import { api } from '../services/api';
 
 interface SettingsViewProps {
-  currentUser: User;
-  onResetDatabase: () => void;
+  settings: StoreSettings | null;
+  onRefresh: () => Promise<void>;
+  notify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({
-  currentUser: _currentUser,
-  onResetDatabase,
-}) => {
-  const [storeName, setStoreName] = useState('SmartStore Grocery & Supermarket');
-  const [storeAddress, setStoreAddress] = useState('1400 Market Street, Suite 200, San Francisco, CA');
-  const [storePhone, setStorePhone] = useState('+1 (555) 019-2834');
-  const [taxRate, setTaxRate] = useState(5.0);
-  const [expiryWarningDays, setExpiryWarningDays] = useState(30);
-  const [savedSuccess, setSavedSuccess] = useState(false);
+const ALL_PAYMENT_METHODS: PaymentMethod[] = [
+  'Cash',
+  'UPI',
+  'Card',
+  'Bank Transfer',
+  'Credit / Udhaar',
+];
 
-  const handleSave = (e: React.FormEvent) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  settings,
+  onRefresh,
+  notify,
+}) => {
+  const [form, setForm] = useState<Partial<StoreSettings>>({
+    store_name: 'ADITYA PROVISIONS',
+    application_name: 'Aditya Provisions – Store Management',
+    store_logo: '',
+    address: '',
+    phone: '',
+    email: '',
+    gstin: '',
+    opening_time: '08:00 AM',
+    closing_time: '10:00 PM',
+    invoice_prefix: 'AP',
+    invoice_footer: 'Thank you for shopping at Aditya Provisions! Visit again.',
+    gst_enabled: true,
+    default_gst_rate: 5,
+    enabled_payment_methods: ALL_PAYMENT_METHODS,
+    low_stock_threshold: 10,
+    expiry_alert_days: 30,
+  });
+
+  const [users, setUsers] = useState<User[]>([]);
+  const [newUser, setNewUser] = useState({
+    username: '',
+    full_name: '',
+    email: '',
+    password: '',
+    role: 'Staff' as 'Admin' | 'Staff',
+    phone: '',
+  });
+
+  useEffect(() => {
+    if (settings) setForm(settings);
+    api.getUsers().then(setUsers).catch(() => {});
+  }, [settings]);
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 3000);
+    try {
+      await api.updateSettings(form);
+      await onRefresh();
+      notify('success', 'Store settings saved.');
+    } catch (err: any) {
+      notify('error', err.message);
+    }
+  };
+
+  const toggleMethod = (m: PaymentMethod) => {
+    const current = form.enabled_payment_methods || [];
+    const next = current.includes(m) ? current.filter((x) => x !== m) : [...current, m];
+    if (next.length === 0) return;
+    setForm({ ...form, enabled_payment_methods: next });
+  };
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.createUser(newUser);
+      setNewUser({ username: '', full_name: '', email: '', password: '', role: 'Staff', phone: '' });
+      const updated = await api.getUsers();
+      setUsers(updated);
+      notify('success', 'Store user account created.');
+    } catch (err: any) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleToggleUserStatus = async (u: User) => {
+    try {
+      const nextStatus = u.status === 'Active' ? 'Inactive' : 'Active';
+      await api.updateUser(u.user_id, { status: nextStatus });
+      setUsers(await api.getUsers());
+      notify('info', `User "${u.username}" marked ${nextStatus}.`);
+    } catch (err: any) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleBackup = async () => {
+    try {
+      const backup = await api.exportBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Aditya_Provisions_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notify('success', 'Database backup downloaded.');
+    } catch (err: any) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleClearData = async () => {
+    if (!confirm('Clear all products, suppliers, customers, bills, purchases, and expenses to test an empty store database?')) {
+      return;
+    }
+    try {
+      await api.clearStoreData();
+      await onRefresh();
+      notify('info', 'Store data cleared. Empty database state active.');
+    } catch (err: any) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleReseed = async () => {
+    if (!confirm('Reset and restore the initial Aditya Provisions sample catalog?')) return;
+    try {
+      await api.reseedStoreData();
+      await onRefresh();
+      notify('success', 'Sample Aditya Provisions store data restored.');
+    } catch (err: any) {
+      notify('error', err.message);
+    }
   };
 
   return (
     <div id="settings-view" className="space-y-6">
       <div>
-        <h1 className="sg-page-title">Settings</h1>
-        <p className="text-[15px] text-[#565959] mt-1">
-          Store metadata, tax rules, alert thresholds, and database maintenance.
+        <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
+          Store Settings &amp; Administration
+        </h1>
+        <p className="text-sm text-slate-600 mt-0.5">
+          Configure Aditya Provisions details, GST &amp; invoice rules, regional settings, users, and backups
         </p>
       </div>
 
-      {savedSuccess && (
-        <div
-          role="status"
-          className="sg-card p-4 bg-[#E6F4F1] border-[#067D62] text-[#067D62] text-[15px] font-semibold flex items-center gap-2"
-        >
-          <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
-          <span>System configuration updated successfully.</span>
-        </div>
-      )}
-
-      <form onSubmit={handleSave} className="space-y-6">
-        {/* Store Profile */}
-        <section className="sg-card p-5 sm:p-6 space-y-4">
-          <h2 className="sg-section-title flex items-center gap-2">
-            <Store className="w-5 h-5 text-[#FF9900]" />
-            <span>Store profile & receipt header</span>
+      <form onSubmit={handleSaveSettings} className="space-y-6">
+        {/* Store Info */}
+        <section className="ap-card p-5 sm:p-6 space-y-4">
+          <h2 className="text-lg font-bold text-[#0F172A] flex items-center gap-2">
+            <Store className="w-5 h-5 text-[#15803D]" />
+            <span>Store Information (Printed on Invoices)</span>
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[14px]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div>
-              <label className="block font-bold text-[#131921] mb-1">Store Name</label>
-              <input
-                type="text"
-                value={storeName}
-                onChange={(e) => setStoreName(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-              />
+              <label className="block text-xs font-bold text-slate-700 mb-1">Store Name</label>
+              <input type="text" value={form.store_name || ''} onChange={(e) => setForm({ ...form, store_name: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
             </div>
             <div>
-              <label className="block font-bold text-[#131921] mb-1">Store Phone Number</label>
-              <input
-                type="text"
-                value={storePhone}
-                onChange={(e) => setStorePhone(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-              />
+              <label className="block text-xs font-bold text-slate-700 mb-1">GSTIN (Optional)</label>
+              <input type="text" value={form.gstin || ''} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} placeholder="Enter shop GSTIN if registered" className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg font-mono uppercase" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Contact Number</label>
+              <input type="text" value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Shop mobile / landline" className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
+              <input type="email" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Shop contact email" className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
             </div>
             <div className="md:col-span-2">
-              <label className="block font-bold text-[#131921] mb-1">Store Address</label>
-              <input
-                type="text"
-                value={storeAddress}
-                onChange={(e) => setStoreAddress(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] text-[15px] text-[#131921]"
-              />
+              <label className="block text-xs font-bold text-slate-700 mb-1">Store Address</label>
+              <input type="text" value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Full shop address for invoices" className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Store Logo URL (Optional)</label>
+              <input type="url" value={form.store_logo || ''} onChange={(e) => setForm({ ...form, store_logo: e.target.value })} placeholder="https://..." className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Opening Time</label>
+                <input type="text" value={form.opening_time || ''} onChange={(e) => setForm({ ...form, opening_time: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Closing Time</label>
+                <input type="text" value={form.closing_time || ''} onChange={(e) => setForm({ ...form, closing_time: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Financial & Alerts Rules */}
-        <section className="sg-card p-5 sm:p-6 space-y-4">
-          <h2 className="sg-section-title flex items-center gap-2">
-            <Sliders className="w-5 h-5 text-[#FF9900]" />
-            <span>Operational rules & triggers</span>
+        {/* Regional + Tax + Alerts */}
+        <section className="ap-card p-5 sm:p-6 space-y-4">
+          <h2 className="text-lg font-bold text-[#0F172A] flex items-center gap-2">
+            <Sliders className="w-5 h-5 text-amber-600" />
+            <span>Regional, GST, Invoice &amp; Alert Configuration</span>
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[14px]">
+          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div><span className="text-slate-500 block">Country</span><strong>India</strong></div>
+            <div><span className="text-slate-500 block">Currency</span><strong>INR (₹)</strong></div>
+            <div><span className="text-slate-500 block">Timezone</span><strong>Asia/Kolkata</strong></div>
+            <div><span className="text-slate-500 block">Date / Time</span><strong>DD-MM-YYYY • 12-hour</strong></div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
             <div>
-              <label className="block font-bold text-[#131921] mb-1">Sales Tax Rate (%)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={taxRate}
-                onChange={(e) => setTaxRate(parseFloat(e.target.value) || 0)}
-                className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] font-mono text-[15px] text-[#131921]"
-              />
+              <label className="block text-xs font-bold text-slate-700 mb-1">Invoice Prefix</label>
+              <input type="text" value={form.invoice_prefix || ''} onChange={(e) => setForm({ ...form, invoice_prefix: e.target.value.toUpperCase() })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg font-mono uppercase" />
             </div>
             <div>
-              <label className="block font-bold text-[#131921] mb-1">
-                Expiry Alert Threshold (Days in Advance)
+              <label className="block text-xs font-bold text-slate-700 mb-1">Default GST Rate (%)</label>
+              <input type="number" step="0.1" value={form.default_gst_rate ?? 5} onChange={(e) => setForm({ ...form, default_gst_rate: parseFloat(e.target.value) || 0 })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg font-mono" />
+            </div>
+            <div className="flex items-end pb-2">
+              <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-800 cursor-pointer">
+                <input type="checkbox" checked={Boolean(form.gst_enabled)} onChange={(e) => setForm({ ...form, gst_enabled: e.target.checked })} />
+                <span>Enable GST on Billing</span>
               </label>
-              <input
-                type="number"
-                value={expiryWarningDays}
-                onChange={(e) => setExpiryWarningDays(parseInt(e.target.value) || 30)}
-                className="w-full min-h-[44px] px-3 py-2 border border-[#D5D9D9] rounded-[8px] font-mono text-[15px] text-[#131921]"
-              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold text-slate-700 mb-1">Invoice Thank-You Footer</label>
+              <input type="text" value={form.invoice_footer || ''} onChange={(e) => setForm({ ...form, invoice_footer: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Low Stock Default</label>
+                <input type="number" min="1" value={form.low_stock_threshold ?? 10} onChange={(e) => setForm({ ...form, low_stock_threshold: parseInt(e.target.value) || 10 })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg font-mono" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Expiry Alert (Days)</label>
+                <input type="number" min="1" value={form.expiry_alert_days ?? 30} onChange={(e) => setForm({ ...form, expiry_alert_days: parseInt(e.target.value) || 30 })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg font-mono" />
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <p className="text-xs font-bold text-slate-700 mb-2">Enabled Payment Methods</p>
+            <div className="flex flex-wrap gap-2">
+              {ALL_PAYMENT_METHODS.map((m) => {
+                const active = (form.enabled_payment_methods || []).includes(m);
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => toggleMethod(m)}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold border cursor-pointer ${
+                      active ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'bg-white text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>
 
-        <button
-          type="submit"
-          className="sg-btn-primary px-6 text-[15px] inline-flex items-center gap-2 cursor-pointer"
-        >
+        <button type="submit" className="ap-btn-primary px-6 text-sm inline-flex items-center gap-2 cursor-pointer">
           <Save className="w-4 h-4" />
-          <span>Save settings</span>
+          <span>Save Settings</span>
         </button>
       </form>
 
-      {/* Database Maintenance / Reset Section */}
-      <section className="sg-card p-5 sm:p-6 border-l-4 border-l-[#B12704] space-y-3">
-        <h2 className="sg-section-title flex items-center gap-2">
-          <Database className="w-5 h-5 text-[#B12704]" />
-          <span>Database maintenance & seeding</span>
+      {/* User Management */}
+      <section className="ap-card p-5 sm:p-6 space-y-4">
+        <h2 className="text-lg font-bold text-[#0F172A] flex items-center gap-2">
+          <Users className="w-5 h-5 text-[#15803D]" />
+          <span>User &amp; Staff Management</span>
         </h2>
-        <p className="text-[15px] text-[#565959]">
-          Reset all in-memory and local relational tables to the initial 3NF sample dataset with clean transaction logs.
-        </p>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (confirm('Reset entire grocery database to initial sample records?')) {
-              onResetDatabase();
-            }
-          }}
-          className="sg-btn-secondary px-5 text-[14px] text-[#B12704] border-[#B12704] hover:bg-[#FDF2F2] inline-flex items-center gap-2 cursor-pointer"
-        >
-          <RotateCcw className="w-4 h-4" />
-          <span>Reset sample database</span>
-        </button>
+        <form onSubmit={handleCreateUser} className="p-4 bg-slate-50 rounded-lg border border-slate-200 grid grid-cols-1 sm:grid-cols-6 gap-2.5 items-end text-xs">
+          <div>
+            <label className="block font-bold mb-1">Full Name *</label>
+            <input type="text" required value={newUser.full_name} onChange={(e) => setNewUser({ ...newUser, full_name: e.target.value })} className="w-full min-h-[38px] px-2.5 bg-white border border-slate-300 rounded" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Username *</label>
+            <input type="text" required value={newUser.username} onChange={(e) => setNewUser({ ...newUser, username: e.target.value })} className="w-full min-h-[38px] px-2.5 bg-white border border-slate-300 rounded" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Email *</label>
+            <input type="email" required value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} className="w-full min-h-[38px] px-2.5 bg-white border border-slate-300 rounded" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Password (6+ chars) *</label>
+            <input type="password" required minLength={6} value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="w-full min-h-[38px] px-2.5 bg-white border border-slate-300 rounded" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Role</label>
+            <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value as any })} className="w-full min-h-[38px] px-2.5 bg-white border border-slate-300 rounded">
+              <option value="Staff">Staff</option>
+              <option value="Admin">Admin</option>
+            </select>
+          </div>
+          <button type="submit" className="ap-btn-primary px-3 text-xs inline-flex items-center justify-center gap-1 cursor-pointer">
+            <UserPlus className="w-3.5 h-3.5" /> Add User
+          </button>
+        </form>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase">
+              <tr>
+                <th className="py-2.5 px-3">Name</th>
+                <th className="py-2.5 px-3">Username</th>
+                <th className="py-2.5 px-3">Email</th>
+                <th className="py-2.5 px-3">Role</th>
+                <th className="py-2.5 px-3">Status</th>
+                <th className="py-2.5 px-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {users.map((u) => (
+                <tr key={u.user_id}>
+                  <td className="py-2.5 px-3 font-semibold">{u.full_name}</td>
+                  <td className="py-2.5 px-3 font-mono text-xs">{u.username}</td>
+                  <td className="py-2.5 px-3 text-xs text-slate-600">{u.email}</td>
+                  <td className="py-2.5 px-3">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-xs font-bold">
+                      <Shield className="w-3 h-3" /> {u.role}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3">
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${u.status === 'Active' ? 'bg-emerald-100 text-[#15803D]' : 'bg-slate-200 text-slate-600'}`}>
+                      {u.status}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3 text-right">
+                    <button type="button" onClick={() => handleToggleUserStatus(u)} className="text-xs font-semibold text-[#15803D] hover:underline cursor-pointer">
+                      {u.status === 'Active' ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Backup & Data Management */}
+      <section className="ap-card p-5 sm:p-6 space-y-3 border-l-4 border-l-[#0F172A]">
+        <h2 className="text-lg font-bold text-[#0F172A]">Backup &amp; Database Tools</h2>
+        <p className="text-sm text-slate-600">
+          Download a full JSON backup, test empty database state, or restore sample Aditya Provisions inventory.
+        </p>
+        <div className="flex flex-wrap gap-2.5 pt-1">
+          <button type="button" onClick={handleBackup} className="ap-btn-secondary px-4 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+            <Download className="w-4 h-4" /> Export JSON Backup
+          </button>
+          <button type="button" onClick={handleReseed} className="ap-btn-secondary px-4 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+            <RotateCcw className="w-4 h-4" /> Reseed Sample Store Data
+          </button>
+          <button type="button" onClick={handleClearData} className="px-4 min-h-[44px] rounded-lg border border-red-300 bg-red-50 hover:bg-red-100 text-[#B91C1C] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+            <Trash2 className="w-4 h-4" /> Clear Store Data (Empty DB)
+          </button>
+        </div>
       </section>
     </div>
   );
