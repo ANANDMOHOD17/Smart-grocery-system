@@ -20,14 +20,21 @@ const TOKEN_KEY = 'aditya_provisions_auth_token';
 const API_BASE = ((import.meta as any).env?.VITE_API_URL || '').replace(/\/$/, '');
 
 export function getAuthToken(): string | null {
-  return sessionStorage.getItem(TOKEN_KEY);
+  return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY);
 }
 
-export function setAuthToken(token: string | null): void {
+export function setAuthToken(token: string | null, rememberMe = false): void {
   if (token) {
-    sessionStorage.setItem(TOKEN_KEY, token);
+    if (rememberMe) {
+      localStorage.setItem(TOKEN_KEY, token);
+      sessionStorage.removeItem(TOKEN_KEY);
+    } else {
+      sessionStorage.setItem(TOKEN_KEY, token);
+      localStorage.removeItem(TOKEN_KEY);
+    }
   } else {
     sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
   }
 }
 
@@ -65,10 +72,15 @@ export const api = {
   getPublicStore: () => request<{ store_name: string; application_name: string; store_type: string; store_logo?: string }>('/api/public/store'),
 
   // Auth & Users
-  login: (username: string, password: string) =>
+  login: (username: string, password: string, rememberMe = false) =>
     request<{ token: string; user: User }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, rememberMe }),
+    }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ message: string }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
     }),
   getMe: () => request<{ user: User }>('/api/auth/me'),
   getUsers: () => request<User[]>('/api/users'),
@@ -84,6 +96,17 @@ export const api = {
   exportBackup: () => request<any>('/api/admin/backup'),
   clearStoreData: () => request<{ message: string }>('/api/admin/clear-data', { method: 'POST' }),
   reseedStoreData: () => request<{ message: string }>('/api/admin/reseed', { method: 'POST' }),
+
+  // Demo Data Management
+  getDemoStatus: () =>
+    request<{
+      demo_initialized: boolean;
+      counts: Record<string, { demo: number; genuine: number }>;
+    }>('/api/demo/status'),
+  loadDemoData: () => request<{ message: string; status: any }>('/api/demo/load', { method: 'POST' }),
+  resetDemoData: () => request<{ message: string; status: any }>('/api/demo/reset', { method: 'POST' }),
+  clearDemoTransactions: () =>
+    request<{ message: string; status: any }>('/api/demo/clear-transactions', { method: 'POST' }),
 
   // Dashboard
   getDashboard: () => request<DashboardData>('/api/dashboard'),

@@ -52,6 +52,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   });
 
   const [users, setUsers] = useState<User[]>([]);
+  const [demoStatus, setDemoStatus] = useState<{
+    demo_initialized: boolean;
+    counts: Record<string, { demo: number; genuine: number }>;
+  } | null>(null);
+  const [showDemoStatus, setShowDemoStatus] = useState(true);
   const [newUser, setNewUser] = useState({
     username: '',
     full_name: '',
@@ -61,9 +66,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     phone: '',
   });
 
+  const loadAdminExtras = async () => {
+    try {
+      const [uRes, dRes] = await Promise.all([api.getUsers(), api.getDemoStatus()]);
+      setUsers(uRes);
+      setDemoStatus(dRes);
+    } catch {}
+  };
+
   useEffect(() => {
     if (settings) setForm(settings);
-    api.getUsers().then(setUsers).catch(() => {});
+    loadAdminExtras();
   }, [settings]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -124,25 +137,54 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const handleLoadDemo = async () => {
+    try {
+      const res = await api.loadDemoData();
+      setDemoStatus(res.status);
+      await onRefresh();
+      notify('success', res.message);
+    } catch (err: any) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    if (!confirm('Reset Demo Data? All demo items and demo transactions will be restored, while genuine store records remain untouched.')) {
+      return;
+    }
+    try {
+      const res = await api.resetDemoData();
+      setDemoStatus(res.status);
+      await onRefresh();
+      notify('success', res.message);
+    } catch (err: any) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleClearDemoTx = async () => {
+    if (!confirm('Clear Demo Transactions? Genuine store transactions and catalog items will be preserved.')) {
+      return;
+    }
+    try {
+      const res = await api.clearDemoTransactions();
+      setDemoStatus(res.status);
+      await onRefresh();
+      notify('info', res.message);
+    } catch (err: any) {
+      notify('error', err.message);
+    }
+  };
+
   const handleClearData = async () => {
     if (!confirm('Clear all products, suppliers, customers, bills, purchases, and expenses to test an empty store database?')) {
       return;
     }
     try {
       await api.clearStoreData();
+      await loadAdminExtras();
       await onRefresh();
       notify('info', 'Store data cleared. Empty database state active.');
-    } catch (err: any) {
-      notify('error', err.message);
-    }
-  };
-
-  const handleReseed = async () => {
-    if (!confirm('Reset and restore the initial Aditya Provisions sample catalog?')) return;
-    try {
-      await api.reseedStoreData();
-      await onRefresh();
-      notify('success', 'Sample Aditya Provisions store data restored.');
     } catch (err: any) {
       notify('error', err.message);
     }
@@ -354,21 +396,68 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </section>
 
+      {/* Demo Data Management */}
+      <section className="ap-card p-5 sm:p-6 space-y-4 border-l-4 border-l-amber-500">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-[#0F172A]">Demo Data Management</h2>
+            <p className="text-sm text-slate-600">
+              Manage seeded Aditya Provisions demo records separately from genuine store records (genuine records are never deleted).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowDemoStatus(!showDemoStatus);
+              loadAdminExtras();
+            }}
+            className="ap-btn-secondary px-3.5 text-xs cursor-pointer"
+          >
+            {showDemoStatus ? 'Refresh Demo Data Status' : 'View Demo Data Status'}
+          </button>
+        </div>
+
+        {showDemoStatus && demoStatus && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {Object.entries(demoStatus.counts).map(([key, val]) => (
+              <div key={key} className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                <p className="font-bold uppercase text-slate-500">{key}</p>
+                <p className="mt-1 font-mono">
+                  Demo: <strong className="text-amber-700">{val.demo}</strong>
+                </p>
+                <p className="font-mono">
+                  Genuine: <strong className="text-[#15803D]">{val.genuine}</strong>
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2.5">
+          <button type="button" onClick={handleLoadDemo} className="ap-btn-primary px-4 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+            <RotateCcw className="w-4 h-4" /> Load Demo Data
+          </button>
+          <button type="button" onClick={handleResetDemo} className="ap-btn-secondary px-4 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+            <RotateCcw className="w-4 h-4 text-amber-600" /> Reset Demo Data
+          </button>
+          <button type="button" onClick={handleClearDemoTx} className="ap-btn-secondary px-4 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+            <Trash2 className="w-4 h-4 text-[#B91C1C]" /> Clear Demo Transactions
+          </button>
+        </div>
+      </section>
+
       {/* Backup & Data Management */}
       <section className="ap-card p-5 sm:p-6 space-y-3 border-l-4 border-l-[#0F172A]">
         <h2 className="text-lg font-bold text-[#0F172A]">Backup &amp; Database Tools</h2>
         <p className="text-sm text-slate-600">
-          Download a full JSON backup, test empty database state, or restore sample Aditya Provisions inventory.
+          Download a full JSON backup or clear all data to test an empty store state.
         </p>
         <div className="flex flex-wrap gap-2.5 pt-1">
           <button type="button" onClick={handleBackup} className="ap-btn-secondary px-4 text-xs inline-flex items-center gap-1.5 cursor-pointer">
             <Download className="w-4 h-4" /> Export JSON Backup
           </button>
-          <button type="button" onClick={handleReseed} className="ap-btn-secondary px-4 text-xs inline-flex items-center gap-1.5 cursor-pointer">
-            <RotateCcw className="w-4 h-4" /> Reseed Sample Store Data
-          </button>
           <button type="button" onClick={handleClearData} className="px-4 min-h-[44px] rounded-lg border border-red-300 bg-red-50 hover:bg-red-100 text-[#B91C1C] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
-            <Trash2 className="w-4 h-4" /> Clear Store Data (Empty DB)
+            <Trash2 className="w-4 h-4" /> Clear All Data (Empty DB)
           </button>
         </div>
       </section>

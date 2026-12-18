@@ -9,26 +9,35 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import bcrypt from 'bcryptjs';
 import { pool } from './db.js';
+import { seedDemoDataset } from './demoSeed.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DATA_DIR = path.join(__dirname, 'data');
 const SQLITE_PATH = path.join(DATA_DIR, 'aditya_provisions.sqlite');
 
+// One-way bcrypt hash for initial admin bootstrap (no plaintext password in source)
+const INITIAL_ADMIN_BCRYPT_HASH = '$2b$10$J2RzDysiVefMsJS.r2d.AupRn1iIZ39DQsaIzvj5KlQmVYf0EUtby';
+
 export function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
+  return bcrypt.hashSync(password, 10);
 }
 
 export function verifyPassword(password, storedHash) {
-  if (!storedHash || !storedHash.includes(':')) return false;
-  const [salt, keyHex] = storedHash.split(':');
-  const keyBuf = Buffer.from(keyHex, 'hex');
-  const derivedBuf = crypto.scryptSync(password, salt, 64);
-  if (keyBuf.length !== derivedBuf.length) return false;
-  return crypto.timingSafeEqual(keyBuf, derivedBuf);
+  if (!storedHash) return false;
+  if (storedHash.startsWith('$2a$') || storedHash.startsWith('$2b$') || storedHash.startsWith('$2y$')) {
+    return bcrypt.compareSync(password, storedHash);
+  }
+  if (storedHash.includes(':')) {
+    const [salt, keyHex] = storedHash.split(':');
+    const keyBuf = Buffer.from(keyHex, 'hex');
+    const derivedBuf = crypto.scryptSync(password, salt, 64);
+    if (keyBuf.length !== derivedBuf.length) return false;
+    return crypto.timingSafeEqual(keyBuf, derivedBuf);
+  }
+  return false;
 }
 
 export function getISTDate(date = new Date()) {
@@ -64,8 +73,8 @@ export function addDaysIST(days) {
 let engine = 'sqlite';
 let sqliteDb = null;
 
-function createSqliteSchema(db) {
-  db.exec(`
+function createSqliteSchema(dbConn) {
+  dbConn.exec(`
     PRAGMA foreign_keys = ON;
 
     CREATE TABLE IF NOT EXISTS users (
@@ -107,6 +116,7 @@ function createSqliteSchema(db) {
       enabled_payment_methods TEXT DEFAULT '["Cash","UPI","Card","Bank Transfer","Credit / Udhaar"]',
       low_stock_threshold INTEGER NOT NULL DEFAULT 10,
       expiry_alert_days INTEGER NOT NULL DEFAULT 30,
+      demo_initialized INTEGER NOT NULL DEFAULT 0,
       updated_at TEXT DEFAULT (datetime('now'))
     );
 
@@ -118,6 +128,7 @@ function createSqliteSchema(db) {
       icon_name TEXT DEFAULT 'Layers',
       color_code TEXT DEFAULT '#15803D',
       status TEXT NOT NULL CHECK(status IN ('Active', 'Inactive')) DEFAULT 'Active',
+      is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now'))
     );
 
@@ -133,6 +144,7 @@ function createSqliteSchema(db) {
       outstanding_balance REAL NOT NULL DEFAULT 0.0,
       lead_time_days INTEGER NOT NULL DEFAULT 2,
       status TEXT NOT NULL CHECK(status IN ('Active', 'Inactive')) DEFAULT 'Active',
+      is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now'))
     );
 
@@ -156,6 +168,7 @@ function createSqliteSchema(db) {
       expiry_date TEXT,
       batch_number TEXT DEFAULT '',
       status TEXT NOT NULL CHECK(status IN ('In Stock', 'Low Stock', 'Out of Stock', 'Discontinued')) DEFAULT 'In Stock',
+      is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now')),
       updated_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -172,6 +185,7 @@ function createSqliteSchema(db) {
       total_payments REAL NOT NULL DEFAULT 0.0,
       outstanding_balance REAL NOT NULL DEFAULT 0.0,
       loyalty_points INTEGER NOT NULL DEFAULT 0 CHECK(loyalty_points >= 0),
+      is_demo INTEGER NOT NULL DEFAULT 0,
       registered_at TEXT DEFAULT (datetime('now'))
     );
 
@@ -188,6 +202,7 @@ function createSqliteSchema(db) {
       payment_status TEXT NOT NULL CHECK(payment_status IN ('Paid', 'Partial', 'Pending')) DEFAULT 'Paid',
       received_status TEXT NOT NULL CHECK(received_status IN ('Received', 'Pending')) DEFAULT 'Received',
       notes TEXT DEFAULT '',
+      is_demo INTEGER NOT NULL DEFAULT 0,
       FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE RESTRICT ON UPDATE CASCADE,
       FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE RESTRICT ON UPDATE CASCADE
     );
@@ -218,6 +233,7 @@ function createSqliteSchema(db) {
       purchase_price REAL NOT NULL DEFAULT 0.0,
       manufacturing_date TEXT,
       expiry_date TEXT,
+      is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE ON UPDATE CASCADE,
       FOREIGN KEY (purchase_id) REFERENCES purchases(purchase_id) ON DELETE SET NULL ON UPDATE CASCADE
@@ -240,6 +256,7 @@ function createSqliteSchema(db) {
       payment_status TEXT NOT NULL CHECK(payment_status IN ('Paid', 'Partial', 'Unpaid')) DEFAULT 'Paid',
       status TEXT NOT NULL CHECK(status IN ('COMPLETED', 'REFUNDED', 'CANCELLED')) DEFAULT 'COMPLETED',
       notes TEXT DEFAULT '',
+      is_demo INTEGER NOT NULL DEFAULT 0,
       FOREIGN KEY (customer_id) REFERENCES customers(customer_id) ON DELETE SET NULL ON UPDATE CASCADE,
       FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE RESTRICT ON UPDATE CASCADE
     );
@@ -273,6 +290,7 @@ function createSqliteSchema(db) {
       reference_id TEXT DEFAULT '',
       user_id INTEGER,
       notes TEXT DEFAULT '',
+      is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE ON UPDATE CASCADE,
       FOREIGN KEY (batch_id) REFERENCES stock_batches(batch_id) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -287,6 +305,7 @@ function createSqliteSchema(db) {
       payment_method TEXT NOT NULL CHECK(payment_method IN ('Cash', 'UPI', 'Card', 'Bank Transfer')) DEFAULT 'Cash',
       description TEXT DEFAULT '',
       user_id INTEGER,
+      is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE SET NULL ON UPDATE CASCADE
     );
@@ -305,6 +324,7 @@ function createSqliteSchema(db) {
       payment_reference TEXT DEFAULT '',
       notes TEXT DEFAULT '',
       status TEXT NOT NULL CHECK(status IN ('Success', 'Failed', 'Refunded')) DEFAULT 'Success',
+      is_demo INTEGER NOT NULL DEFAULT 0,
       FOREIGN KEY (sale_id) REFERENCES sales(sale_id) ON DELETE CASCADE ON UPDATE CASCADE,
       FOREIGN KEY (purchase_id) REFERENCES purchases(purchase_id) ON DELETE CASCADE ON UPDATE CASCADE,
       FOREIGN KEY (customer_id) REFERENCES customers(customer_id) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -320,6 +340,7 @@ function createSqliteSchema(db) {
       balance_after REAL NOT NULL DEFAULT 0.0,
       payment_method TEXT DEFAULT '',
       notes TEXT DEFAULT '',
+      is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (customer_id) REFERENCES customers(customer_id) ON DELETE CASCADE ON UPDATE CASCADE,
       FOREIGN KEY (sale_id) REFERENCES sales(sale_id) ON DELETE SET NULL ON UPDATE CASCADE
@@ -334,6 +355,7 @@ function createSqliteSchema(db) {
       related_entity TEXT DEFAULT '',
       related_id INTEGER,
       is_read INTEGER NOT NULL DEFAULT 0,
+      is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now'))
     );
   `);
@@ -416,151 +438,101 @@ export const db = {
   },
 };
 
-export async function seedInitialStoreData(includeSampleCatalog = true) {
-  const existingUsers = await db.query('SELECT user_id FROM users LIMIT 1');
-  if (existingUsers.length === 0) {
-    const now = getISTDateTime();
+export async function seedInitialStoreData(includeDemoData = true) {
+  const now = getISTDateTime();
+
+  // 1. Ensure Default Admin ("Anand Mohod") exists via secure bcrypt hashing
+  const existingAdmins = await db.query("SELECT user_id, username FROM users WHERE role = 'Admin'");
+  if (existingAdmins.length === 0) {
+    const adminName = process.env.DEFAULT_ADMIN_NAME || 'Anand Mohod';
+    const adminUsername = process.env.DEFAULT_ADMIN_USERNAME || 'Anand Mohod';
+    const adminEmail = process.env.DEFAULT_ADMIN_EMAIL || 'admin@adityaprovisions.local';
+    const adminPasswordHash = process.env.DEFAULT_ADMIN_PASSWORD
+      ? hashPassword(process.env.DEFAULT_ADMIN_PASSWORD)
+      : process.env.DEFAULT_ADMIN_PASSWORD_HASH || INITIAL_ADMIN_BCRYPT_HASH;
+
     await db.run(
       `INSERT INTO users (username, email, password_hash, full_name, role, phone, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'Active', ?, ?)`,
-      ['admin', 'admin@adityaprovisions.local', hashPassword('admin123'), 'Store Administrator', 'Admin', '', now, now]
-    );
-    await db.run(
-      `INSERT INTO users (username, email, password_hash, full_name, role, phone, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'Active', ?, ?)`,
-      ['staff', 'staff@adityaprovisions.local', hashPassword('staff123'), 'Counter Staff', 'Staff', '', now, now]
+       VALUES (?, ?, ?, ?, 'Admin', '', 'Active', ?, ?)`,
+      [adminUsername, adminEmail, adminPasswordHash, adminName, now, now]
     );
   }
 
-  const existingSettings = await db.get('SELECT setting_id FROM store_settings WHERE setting_id = 1');
+  // 2. Ensure store_settings row 1 exists
+  const existingSettings = await db.get('SELECT * FROM store_settings WHERE setting_id = 1');
   if (!existingSettings) {
     await db.run(
       `INSERT INTO store_settings (
         setting_id, store_name, application_name, store_type, store_logo, address, phone, email, gstin,
         opening_time, closing_time, country, currency, currency_symbol, language, timezone, date_format, time_format,
-        invoice_prefix, invoice_footer, gst_enabled, default_gst_rate, enabled_payment_methods, low_stock_threshold, expiry_alert_days
+        invoice_prefix, invoice_footer, gst_enabled, default_gst_rate, enabled_payment_methods,
+        low_stock_threshold, expiry_alert_days, demo_initialized
       ) VALUES (1, 'ADITYA PROVISIONS', 'Aditya Provisions – Store Management', 'Grocery & Provision Store', '', '', '', '', '',
         '08:00 AM', '10:00 PM', 'India', 'INR', '₹', 'English', 'Asia/Kolkata', 'DD-MM-YYYY', '12-hour',
         'AP', 'Thank you for shopping at Aditya Provisions! Visit again.', 1, 5.0,
-        '["Cash","UPI","Card","Bank Transfer","Credit / Udhaar"]', 10, 30)`
+        '["Cash","UPI","Card","Bank Transfer","Credit / Udhaar"]', 10, 30, 0)`
     );
   }
 
-  const existingCats = await db.query('SELECT category_id FROM categories LIMIT 1');
-  if (existingCats.length === 0) {
-    const categories = [
-      ['Rice & Grains', 'Basmati, Sona Masoori, Poha, Wheat & Millets', 0, 'Package', '#15803D'],
-      ['Pulses & Dals', 'Toor Dal, Moong Dal, Chana Dal, Rajma & Kabuli Chana', 0, 'Layers', '#16A34A'],
-      ['Edible Oils', 'Mustard Oil, Groundnut Oil, Sunflower Oil & Ghee', 5, 'Droplets', '#D97706'],
-      ['Spices & Masalas', 'Turmeric, Chilli, Coriander, Garam Masala & Whole Spices', 5, 'Flame', '#B45309'],
-      ['Biscuits & Snacks', 'Biscuits, Namkeen, Bhujia, Chips & Wafers', 12, 'Cookie', '#EA580C'],
-      ['Beverages', 'Tea, Coffee, Fruit Juices, Health Drinks & Water', 12, 'Coffee', '#0284C7'],
-      ['Dairy Products', 'Milk, Curd, Paneer, Butter & Cheese', 5, 'Milk', '#2563EB'],
-      ['Personal Care', 'Soaps, Shampoos, Toothpaste & Hair Oils', 18, 'Sparkles', '#7C3AED'],
-      ['Home Cleaning', 'Detergents, Dishwash, Floor Cleaners & Phenyl', 18, 'SprayCan', '#0D9488'],
-      ['Packaged Foods', 'Noodles, Pasta, Sauces, Jams & Ready Mixes', 12, 'Box', '#DB2777'],
-      ['Sugar & Salt', 'Sugar, Jaggery, Iodized Salt & Rock Salt', 5, 'Package', '#4F46E5'],
-      ['Dry Fruits', 'Almonds, Cashews, Raisins & Pistachios', 12, 'Apple', '#9333EA'],
-      ['Other Grocery Items', 'Matches, Incense, Stationery & Daily Essentials', 5, 'ShoppingBag', '#475569'],
-    ];
-    for (const [name, desc, gst, icon, color] of categories) {
+  // 3. Ensure core grocery categories exist
+  const categories = [
+    ['Rice & Grains', 'Basmati, Kolam, Poha, Wheat Flour & Grains', 0, 'Package', '#15803D'],
+    ['Pulses & Dals', 'Toor Dal, Moong Dal, Chana Dal, Rajma & Pulses', 0, 'Layers', '#16A34A'],
+    ['Edible Oils', 'Sunflower Oil, Soybean Oil, Mustard Oil & Groundnut Oil', 5, 'Droplets', '#D97706'],
+    ['Spices & Masalas', 'Turmeric, Red Chilli, Garam Masala, Coriander & Cumin Seeds', 5, 'Flame', '#B45309'],
+    ['Biscuits & Snacks', 'Parle-G, Good Day, Marie Gold, Kurkure & Chips', 12, 'Cookie', '#EA580C'],
+    ['Beverages', 'Tea Powder, Coffee, Fruit Juices & Cold Drinks', 12, 'Coffee', '#0284C7'],
+    ['Dairy Products', 'Milk, Butter, Cheese, Ghee, Paneer & Curd', 5, 'Milk', '#2563EB'],
+    ['Personal Care', 'Soaps, Shampoos, Toothpaste, Hair Oil & Handwash', 18, 'Sparkles', '#7C3AED'],
+    ['Household Products', 'Detergent Powder, Dishwash Bar, Floor & Toilet Cleaners, Bags', 18, 'SprayCan', '#0D9488'],
+    ['Packaged Foods', 'Noodles, Pasta, Sauces, Jams & Ready Mixes', 12, 'Box', '#DB2777'],
+    ['Sugar & Salt', 'Sugar, Jaggery, Iodized Salt & Rock Salt', 5, 'Package', '#4F46E5'],
+    ['Dry Fruits', 'Almonds, Cashews, Raisins & Pistachios', 12, 'Apple', '#9333EA'],
+    ['Other Grocery Items', 'Matches, Incense, Stationery & Daily Essentials', 5, 'ShoppingBag', '#475569'],
+  ];
+  for (const [name, desc, gst, icon, color] of categories) {
+    const exists = await db.get('SELECT category_id FROM categories WHERE category_name = ?', [name]);
+    if (!exists) {
       await db.run(
-        `INSERT INTO categories (category_name, description, default_gst_rate, icon_name, color_code, status)
-         VALUES (?, ?, ?, ?, ?, 'Active')`,
+        `INSERT INTO categories (category_name, description, default_gst_rate, icon_name, color_code, status, is_demo)
+         VALUES (?, ?, ?, ?, ?, 'Active', 0)`,
         [name, desc, gst, icon, color]
       );
     }
   }
 
-  if (!includeSampleCatalog) return;
+  // 4. Seed demo data ONLY ONCE unless explicitly requested later via Demo Data Management
+  const currentSettings = await db.get('SELECT demo_initialized FROM store_settings WHERE setting_id = 1');
+  if (includeDemoData && Number(currentSettings?.demo_initialized || 0) === 0) {
+    await seedDemoDataset(db, getISTDate, getISTDateTime, addDaysIST);
+    await db.run('UPDATE store_settings SET demo_initialized = 1 WHERE setting_id = 1');
+  }
+}
 
-  const existingSup = await db.query('SELECT supplier_id FROM suppliers LIMIT 1');
-  if (existingSup.length === 0) {
-    const suppliers = [
-      ['Mahalaxmi Agro Traders', 'Ramesh Gupta', '+91 98200 11001', 'orders@mahalaxmiagro.example', 'APMC Grain Market Yard', 'Pune', '', 0, 2],
-      ['Shree Ganesh Oil & Spice Depot', 'Suresh Agarwal', '+91 98200 11002', 'sales@ganeshoils.example', 'Wholesale Kirana Mandi', 'Nagpur', '', 0, 3],
-      ['Nandini Dairy & Fresh Supplies', 'Prakash Kulkarni', '+91 98200 11003', 'dispatch@nandinifresh.example', 'Dairy Cooperative Road', 'Pune', '', 0, 1],
-      ['Bharat FMCG Distributors', 'Vikram Mehta', '+91 98200 11004', 'billing@bharatfmcg.example', 'Industrial Estate Phase 2', 'Mumbai', '', 0, 3],
-    ];
-    for (const s of suppliers) {
-      await db.run(
-        `INSERT INTO suppliers (supplier_name, contact_person, phone, email, address, city, gstin, outstanding_balance, lead_time_days, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')`,
-        s
-      );
+async function ensureSqliteMigrations(dbConn) {
+  const tablesWithDemo = [
+    'categories',
+    'suppliers',
+    'products',
+    'customers',
+    'purchases',
+    'stock_batches',
+    'sales',
+    'inventory_movements',
+    'expenses',
+    'payments',
+    'customer_credits',
+    'notifications',
+  ];
+  for (const tbl of tablesWithDemo) {
+    const cols = dbConn.prepare(`PRAGMA table_info(${tbl})`).all();
+    if (!cols.some((c) => c.name === 'is_demo')) {
+      dbConn.exec(`ALTER TABLE ${tbl} ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0`);
     }
   }
-
-  const existingProducts = await db.query('SELECT product_id FROM products LIMIT 1');
-  if (existingProducts.length === 0) {
-    const today = getISTDate();
-    const expSoon3 = addDaysIST(3);
-    const expSoon10 = addDaysIST(10);
-    const expSoon22 = addDaysIST(22);
-    const expLong = addDaysIST(240);
-
-    const catRows = await db.query('SELECT category_id, category_name FROM categories');
-    const catMap = Object.fromEntries(catRows.map((c) => [c.category_name, c.category_id]));
-    const supRows = await db.query('SELECT supplier_id, supplier_name FROM suppliers');
-    const supMap = Object.fromEntries(supRows.map((s) => [s.supplier_name, s.supplier_id]));
-
-    const products = [
-      ['AP-101', '8901058001011', 'India Gate Classic Basmati Rice (5 kg)', 'India Gate', catMap['Rice & Grains'] || 1, supMap['Mahalaxmi Agro Traders'] || 1, 'packet', 465, 540, 595, 0, 28, 10, today, expLong, 'B-RICE-01'],
-      ['AP-102', '8901058001028', 'Sona Masoori Raw Rice (1 kg)', 'Royal Harvest', catMap['Rice & Grains'] || 1, supMap['Mahalaxmi Agro Traders'] || 1, 'kg', 54, 68, 75, 0, 65, 20, today, expLong, 'B-RICE-02'],
-      ['AP-103', '8901058001035', 'Tata Sampann Unpolished Toor Dal (1 kg)', 'Tata Sampann', catMap['Pulses & Dals'] || 2, supMap['Mahalaxmi Agro Traders'] || 1, 'packet', 142, 168, 185, 0, 8, 15, today, expLong, 'B-DAL-01'],
-      ['AP-104', '8901058001042', 'Fortune Kachi Ghani Mustard Oil (1 L)', 'Fortune', catMap['Edible Oils'] || 3, supMap['Shree Ganesh Oil & Spice Depot'] || 2, 'bottle', 132, 155, 175, 5, 34, 12, today, expLong, 'B-OIL-01'],
-      ['AP-105', '8901058001059', 'Everest Haldi / Turmeric Powder (200 g)', 'Everest', catMap['Spices & Masalas'] || 4, supMap['Shree Ganesh Oil & Spice Depot'] || 2, 'packet', 46, 62, 68, 5, 42, 15, today, expLong, 'B-SPC-01'],
-      ['AP-106', '8901058001066', 'Amul Taaza Toned Milk (1 L)', 'Amul', catMap['Dairy Products'] || 7, supMap['Nandini Dairy & Fresh Supplies'] || 3, 'pcs', 62, 72, 74, 5, 9, 20, today, expSoon3, 'B-MLK-01'],
-      ['AP-107', '8901058001073', 'Amul Fresh Paneer Block (200 g)', 'Amul', catMap['Dairy Products'] || 7, supMap['Nandini Dairy & Fresh Supplies'] || 3, 'packet', 78, 95, 100, 5, 14, 10, today, expSoon10, 'B-PNR-01'],
-      ['AP-108', '8901058001080', 'Parle-G Gold Biscuits Family Pack (800 g)', 'Parle', catMap['Biscuits & Snacks'] || 5, supMap['Bharat FMCG Distributors'] || 4, 'packet', 72, 90, 95, 12, 48, 15, today, expSoon22, 'B-BIS-01'],
-      ['AP-109', '8901058001097', 'Tata Tea Gold Leaf (500 g)', 'Tata Tea', catMap['Beverages'] || 6, supMap['Bharat FMCG Distributors'] || 4, 'packet', 225, 275, 295, 5, 22, 10, today, expLong, 'B-TEA-01'],
-      ['AP-110', '8901058001103', 'Tata Iodized Salt (1 kg)', 'Tata', catMap['Sugar & Salt'] || 11, supMap['Bharat FMCG Distributors'] || 4, 'packet', 21, 28, 28, 0, 75, 25, today, expLong, 'B-SLT-01'],
-      ['AP-111', '8901058001110', 'Surf Excel Easy Wash Detergent (1 kg)', 'Surf Excel', catMap['Home Cleaning'] || 9, supMap['Bharat FMCG Distributors'] || 4, 'packet', 110, 138, 145, 18, 6, 12, today, expLong, 'B-CLN-01'],
-      ['AP-112', '8901058001127', 'Colgate Strong Teeth Toothpaste (200 g)', 'Colgate', catMap['Personal Care'] || 8, supMap['Bharat FMCG Distributors'] || 4, 'pcs', 92, 118, 125, 18, 30, 10, today, expLong, 'B-PRC-01'],
-      ['AP-113', '8901058001134', 'California Whole Almonds (250 g)', 'Aditya Gold', catMap['Dry Fruits'] || 12, supMap['Mahalaxmi Agro Traders'] || 1, 'packet', 195, 260, 290, 12, 18, 8, today, expLong, 'B-DRY-01'],
-      ['AP-114', '8901058001141', 'Maggi 2-Minute Masala Noodles (12-Pack)', 'Nestle', catMap['Packaged Foods'] || 10, supMap['Bharat FMCG Distributors'] || 4, 'pack', 138, 168, 180, 12, 26, 10, today, expLong, 'B-PKG-01'],
-    ];
-
-    for (const p of products) {
-      const qty = p[11];
-      const minStock = p[12];
-      const status = qty === 0 ? 'Out of Stock' : qty <= minStock ? 'Low Stock' : 'In Stock';
-      const ins = await db.run(
-        `INSERT INTO products (
-          sku, barcode, product_name, brand, category_id, supplier_id, unit,
-          purchase_price, selling_price, mrp, gst_rate, quantity, min_stock,
-          manufacturing_date, expiry_date, batch_number, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [...p, status]
-      );
-      await db.run(
-        `INSERT INTO stock_batches (product_id, batch_number, quantity_received, quantity_remaining, purchase_price, manufacturing_date, expiry_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [ins.insertId, p[15], qty, qty, p[7], p[13], p[14]]
-      );
-      await db.run(
-        `INSERT INTO inventory_movements (product_id, movement_type, quantity_changed, balance_quantity, reference_id, user_id, notes)
-         VALUES (?, 'STOCK_ADDED', ?, ?, ?, 1, 'Opening store stock')`,
-        [ins.insertId, qty, qty, `OPEN-${p[0]}`]
-      );
-    }
-
-    // Seed sample customers
-    await db.run(
-      `INSERT INTO customers (customer_name, mobile, email, address, total_purchases, total_payments, outstanding_balance, loyalty_points)
-       VALUES (?, ?, ?, ?, 0, 0, 0, 0)`,
-      ['Rajesh Sharma', '9876543210', '', 'Shastri Nagar', ]
-    );
-    await db.run(
-      `INSERT INTO customers (customer_name, mobile, email, address, total_purchases, total_payments, outstanding_balance, loyalty_points)
-       VALUES (?, ?, ?, ?, 0, 0, 0, 0)`,
-      ['Priya Deshmukh', '9876543211', '', 'Tilak Road']
-    );
-    await db.run(
-      `INSERT INTO customers (customer_name, mobile, email, address, total_purchases, total_payments, outstanding_balance, loyalty_points)
-       VALUES (?, ?, ?, ?, 0, 0, 0, 0)`,
-      ['Anil Verma', '9876543212', '', 'Station Road']
-    );
+  const settingsCols = dbConn.prepare('PRAGMA table_info(store_settings)').all();
+  if (!settingsCols.some((c) => c.name === 'demo_initialized')) {
+    dbConn.exec('ALTER TABLE store_settings ADD COLUMN demo_initialized INTEGER NOT NULL DEFAULT 0');
   }
 }
 
@@ -586,6 +558,7 @@ export async function initDatabase() {
   const { DatabaseSync } = await import('node:sqlite');
   sqliteDb = new DatabaseSync(SQLITE_PATH);
   createSqliteSchema(sqliteDb);
+  await ensureSqliteMigrations(sqliteDb);
   engine = 'sqlite';
   console.log(`[DB] Connected to SQLite relational database at ${SQLITE_PATH}`);
   await seedInitialStoreData(true);

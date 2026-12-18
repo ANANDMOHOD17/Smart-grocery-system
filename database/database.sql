@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS store_settings (
     enabled_payment_methods TEXT,
     low_stock_threshold INT NOT NULL DEFAULT 10,
     expiry_alert_days INT NOT NULL DEFAULT 30,
+    demo_initialized TINYINT(1) NOT NULL DEFAULT 0,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE = InnoDB;
 
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS categories (
     icon_name VARCHAR(50) DEFAULT 'Layers',
     color_code VARCHAR(20) DEFAULT '#15803D',
     status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_category_name (category_name)
 ) ENGINE = InnoDB;
@@ -90,6 +92,7 @@ CREATE TABLE IF NOT EXISTS suppliers (
     outstanding_balance DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
     lead_time_days INT NOT NULL DEFAULT 2,
     status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_supplier_name (supplier_name)
 ) ENGINE = InnoDB;
@@ -117,6 +120,7 @@ CREATE TABLE IF NOT EXISTS products (
     expiry_date DATE NULL,
     batch_number VARCHAR(60),
     status ENUM('In Stock', 'Low Stock', 'Out of Stock', 'Discontinued') NOT NULL DEFAULT 'In Stock',
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -140,6 +144,7 @@ CREATE TABLE IF NOT EXISTS customers (
     total_payments DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
     outstanding_balance DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
     loyalty_points INT NOT NULL DEFAULT 0 CHECK (loyalty_points >= 0),
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_cust_mobile (mobile)
 ) ENGINE = InnoDB;
@@ -160,6 +165,7 @@ CREATE TABLE IF NOT EXISTS purchases (
     payment_status ENUM('Paid', 'Partial', 'Pending') NOT NULL DEFAULT 'Paid',
     received_status ENUM('Received', 'Pending') NOT NULL DEFAULT 'Received',
     notes TEXT,
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     INDEX idx_purchase_date (purchase_date),
@@ -200,6 +206,7 @@ CREATE TABLE IF NOT EXISTS stock_batches (
     purchase_price DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
     manufacturing_date DATE NULL,
     expiry_date DATE NULL,
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE ON UPDATE CASCADE,
     FOREIGN KEY (purchase_id) REFERENCES purchases(purchase_id) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -227,6 +234,7 @@ CREATE TABLE IF NOT EXISTS sales (
     payment_status ENUM('Paid', 'Partial', 'Unpaid') NOT NULL DEFAULT 'Paid',
     status ENUM('COMPLETED', 'REFUNDED', 'CANCELLED') NOT NULL DEFAULT 'COMPLETED',
     notes TEXT,
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     FOREIGN KEY (customer_id) REFERENCES customers(customer_id) ON DELETE SET NULL ON UPDATE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     INDEX idx_sale_date (sale_date),
@@ -278,6 +286,7 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
     reference_id VARCHAR(60),
     user_id INT NULL,
     notes TEXT,
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE ON UPDATE CASCADE,
     FOREIGN KEY (batch_id) REFERENCES stock_batches(batch_id) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -297,6 +306,7 @@ CREATE TABLE IF NOT EXISTS expenses (
     payment_method ENUM('Cash', 'UPI', 'Card', 'Bank Transfer') NOT NULL DEFAULT 'Cash',
     description TEXT,
     user_id INT NULL,
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE SET NULL ON UPDATE CASCADE,
     INDEX idx_exp_date (expense_date),
@@ -320,6 +330,7 @@ CREATE TABLE IF NOT EXISTS payments (
     payment_reference VARCHAR(120),
     notes TEXT,
     status ENUM('Success', 'Failed', 'Refunded') NOT NULL DEFAULT 'Success',
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     FOREIGN KEY (sale_id) REFERENCES sales(sale_id) ON DELETE CASCADE ON UPDATE CASCADE,
     FOREIGN KEY (purchase_id) REFERENCES purchases(purchase_id) ON DELETE CASCADE ON UPDATE CASCADE,
     FOREIGN KEY (customer_id) REFERENCES customers(customer_id) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -340,6 +351,7 @@ CREATE TABLE IF NOT EXISTS customer_credits (
     balance_after DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
     payment_method VARCHAR(40),
     notes TEXT,
+    is_demo TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (customer_id) REFERENCES customers(customer_id) ON DELETE CASCADE ON UPDATE CASCADE,
     FOREIGN KEY (sale_id) REFERENCES sales(sale_id) ON DELETE SET NULL ON UPDATE CASCADE,

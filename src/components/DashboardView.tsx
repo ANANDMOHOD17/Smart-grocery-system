@@ -25,6 +25,7 @@ interface DashboardViewProps {
   data: DashboardData | null;
   loading: boolean;
   userRole: UserRole;
+  userFullName: string;
   onRefresh: () => void;
   setActiveTab: (tab: ActiveTab) => void;
 }
@@ -33,6 +34,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   data,
   loading,
   userRole,
+  userFullName,
   onRefresh,
   setActiveTab,
 }) => {
@@ -64,6 +66,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     today_profit: 0,
     yesterday_profit: 0,
     total_customers: 0,
+    total_orders: 0,
+    total_purchases: 0,
+    gross_profit: 0,
+    net_profit: 0,
   };
 
   const overview = data?.today_overview || {
@@ -178,7 +184,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
-            {isAdmin ? 'Good Morning, Admin' : 'Good Morning, Store Team'}
+            Welcome, {userFullName}
           </h1>
           <p className="text-sm text-slate-600 mt-1">
             Here&apos;s what&apos;s happening at Aditya Provisions today.
@@ -283,6 +289,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           );
         })}
+      </section>
+
+      {/* Overall Store Totals (Total Orders, Total Purchases, Gross Profit, Net Profit) */}
+      <section aria-label="Overall Store Financials" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="ap-card p-4">
+          <p className="text-xs font-bold uppercase text-slate-500">Total Orders</p>
+          <p className="text-xl font-bold font-mono text-[#0F172A] mt-1">
+            {formatNumberIN(cards.total_orders ?? cards.today_orders)}
+          </p>
+        </div>
+        <div className="ap-card p-4">
+          <p className="text-xs font-bold uppercase text-slate-500">Total Purchases</p>
+          <p className="text-xl font-bold font-mono text-[#0F172A] mt-1">
+            {formatINR(cards.total_purchases ?? 0)}
+          </p>
+        </div>
+        <div className="ap-card p-4">
+          <p className="text-xs font-bold uppercase text-slate-500">Gross Profit</p>
+          <p className="text-xl font-bold font-mono text-[#15803D] mt-1">
+            {formatINR(cards.gross_profit ?? 0)}
+          </p>
+        </div>
+        <div className="ap-card p-4">
+          <p className="text-xs font-bold uppercase text-slate-500">Net Profit</p>
+          <p className={`text-xl font-bold font-mono mt-1 ${(cards.net_profit ?? 0) >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+            {formatINR(cards.net_profit ?? 0)}
+          </p>
+        </div>
       </section>
 
       {/* A. Today's Sales Overview + B. Sales Analytics */}

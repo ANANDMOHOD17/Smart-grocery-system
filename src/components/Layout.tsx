@@ -20,9 +20,13 @@ import {
   CheckCheck,
   AlertTriangle,
   Info,
+  KeyRound,
+  ChevronDown,
+  User as UserIcon,
 } from 'lucide-react';
 import { ActiveTab, StoreNotification, StoreSettings, User } from '../types';
 import { formatDateIN, formatTimeIN } from '../utils/format';
+import { api } from '../services/api';
 
 interface LayoutProps {
   activeTab: ActiveTab;
@@ -33,6 +37,7 @@ interface LayoutProps {
   onMarkNotificationRead: (id: number) => void;
   onMarkAllRead: () => void;
   onLogout: () => void;
+  notify: (type: 'success' | 'error' | 'info', message: string) => void;
   children: React.ReactNode;
 }
 
@@ -45,12 +50,20 @@ export const Layout: React.FC<LayoutProps> = ({
   onMarkNotificationRead,
   onMarkAllRead,
   onLogout,
+  notify,
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPwd, setSavingPwd] = useState(false);
 
   const isAdmin = user.role === 'Admin';
+  const roleLabel = isAdmin ? 'Administrator' : 'Staff';
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   const navItems: {
@@ -58,7 +71,6 @@ export const Layout: React.FC<LayoutProps> = ({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     adminOnly?: boolean;
-    badge?: number;
   }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'billing', label: 'Billing & POS', icon: Receipt },
@@ -80,6 +92,27 @@ export const Layout: React.FC<LayoutProps> = ({
   const handleNav = (id: ActiveTab) => {
     setActiveTab(id);
     setMobileMenuOpen(false);
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword !== confirmPassword) {
+      notify('error', 'New password and confirmation do not match.');
+      return;
+    }
+    setSavingPwd(true);
+    try {
+      await api.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowProfileModal(false);
+      notify('success', 'Password changed successfully.');
+    } catch (err: any) {
+      notify('error', err.message);
+    } finally {
+      setSavingPwd(false);
+    }
   };
 
   const storeTitle = settings?.store_name || 'ADITYA PROVISIONS';
@@ -104,7 +137,7 @@ export const Layout: React.FC<LayoutProps> = ({
           <div className="min-w-0">
             <p className="text-sm font-bold tracking-wide text-white truncate">{storeTitle}</p>
             <p className="text-[11px] text-amber-400 font-medium truncate">
-              Grocery & Provision Store
+              Grocery &amp; Provision Store
             </p>
           </div>
         </div>
@@ -143,18 +176,28 @@ export const Layout: React.FC<LayoutProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-white truncate">{user.full_name}</p>
-              <p className="text-[11px] text-emerald-400 font-medium">{user.role} Access</p>
+              <p className="text-[11px] text-emerald-400 font-medium">{roleLabel}</p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onLogout}
-            className="w-full min-h-[40px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign out</span>
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowProfileModal(true)}
+              className="min-h-[38px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <UserIcon className="w-3.5 h-3.5" />
+              <span>Profile</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="min-h-[38px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout</span>
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -198,7 +241,10 @@ export const Layout: React.FC<LayoutProps> = ({
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setNotifOpen(!notifOpen)}
+                onClick={() => {
+                  setNotifOpen(!notifOpen);
+                  setProfileMenuOpen(false);
+                }}
                 aria-label={`Store notifications (${unreadCount} unread)`}
                 className="relative min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
               >
@@ -268,14 +314,57 @@ export const Layout: React.FC<LayoutProps> = ({
               )}
             </div>
 
-            <div className="hidden md:flex items-center gap-2 pl-2 border-l border-slate-200">
-              <span
-                className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                  isAdmin ? 'bg-emerald-50 text-[#15803D] border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
-                }`}
+            {/* Profile & Logout Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(!profileMenuOpen);
+                  setNotifOpen(false);
+                }}
+                className="min-h-[44px] px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
               >
-                {user.role}
-              </span>
+                <div className="w-7 h-7 rounded-full bg-[#0F172A] text-amber-400 text-xs font-bold flex items-center justify-center flex-shrink-0">
+                  {user.full_name?.[0] || 'A'}
+                </div>
+                <div className="hidden md:block text-left">
+                  <p className="text-xs font-bold text-[#0F172A] leading-tight">{user.full_name}</p>
+                  <p className="text-[11px] text-[#15803D] font-semibold leading-tight">{roleLabel}</p>
+                </div>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+
+              {profileMenuOpen && (
+                <div className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50">
+                  <div className="px-4 py-2 border-b border-slate-100">
+                    <p className="text-sm font-bold text-[#0F172A]">{user.full_name}</p>
+                    <p className="text-xs text-[#15803D] font-semibold">{roleLabel}</p>
+                    <p className="text-[11px] text-slate-500">{user.email}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setShowProfileModal(true);
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                  >
+                    <KeyRound className="w-4 h-4 text-[#15803D]" />
+                    <span>Profile &amp; Change Password</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      onLogout();
+                    }}
+                    className="w-full px-4 py-2.5 text-left text-xs font-semibold text-[#B91C1C] hover:bg-red-50 flex items-center gap-2 cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Logout</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </header>
@@ -302,18 +391,30 @@ export const Layout: React.FC<LayoutProps> = ({
                 );
               })}
             </div>
-            <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
-              <span className="text-xs text-slate-300">
-                {user.full_name} ({user.role})
+            <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+              <span className="text-xs text-slate-300 truncate">
+                {user.full_name} ({roleLabel})
               </span>
-              <button
-                type="button"
-                onClick={onLogout}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign out</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setShowProfileModal(true);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                >
+                  Profile
+                </button>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Logout</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -323,6 +424,88 @@ export const Layout: React.FC<LayoutProps> = ({
           {children}
         </main>
       </div>
+
+      {/* Profile & Change Password Modal */}
+      {showProfileModal && (
+        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+          <div className="ap-card p-6 max-w-md w-full shadow-2xl space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <div>
+                <h3 className="text-lg font-bold text-[#0F172A]">Operator Profile</h3>
+                <p className="text-xs text-slate-500">
+                  {user.full_name} • {roleLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(false)}
+                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
+              <p><span className="text-slate-500">Full Name:</span> <strong>{user.full_name}</strong></p>
+              <p><span className="text-slate-500">Username:</span> <strong className="font-mono">{user.username}</strong></p>
+              <p><span className="text-slate-500">Role:</span> <strong className="text-[#15803D]">{roleLabel}</strong></p>
+              <p><span className="text-slate-500">Status:</span> <strong>{user.status}</strong></p>
+            </div>
+
+            <form onSubmit={handleChangePassword} className="space-y-3 text-sm">
+              <p className="text-xs font-bold uppercase text-slate-600">Change Password</p>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Current Password *</label>
+                <input
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">New Password (6+ chars) *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(false)}
+                  className="ap-btn-secondary px-4 text-xs cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPwd}
+                  className="ap-btn-primary px-5 text-xs cursor-pointer"
+                >
+                  {savingPwd ? 'Updating...' : 'Update Password'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

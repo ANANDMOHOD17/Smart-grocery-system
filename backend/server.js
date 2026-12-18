@@ -17,7 +17,14 @@ import {
   verifyPassword,
   getISTDate,
   getISTDateTime,
+  addDaysIST,
 } from './dbAdapter.js';
+import {
+  seedDemoDataset,
+  getDemoStatus,
+  clearDemoTransactionsOnly,
+  resetDemoDataSafely,
+} from './demoSeed.js';
 
 dotenv.config();
 
@@ -35,10 +42,11 @@ app.use(express.json({ limit: '5mb' }));
 // AUTH HELPERS (HMAC-SHA256 Signed Stateless Token)
 // -----------------------------------------------------------------------------
 
-function signToken(payload) {
+function signToken(payload, rememberMe = false) {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const ttlMs = rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
   const body = Buffer.from(
-    JSON.stringify({ ...payload, exp: Date.now() + 24 * 60 * 60 * 1000 })
+    JSON.stringify({ ...payload, exp: Date.now() + ttlMs })
   ).toString('base64url');
   const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(`${header}.${body}`).digest('base64url');
   return `${header}.${body}.${sig}`;
@@ -191,11 +199,11 @@ app.get('/api/public/store', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const { username, password, rememberMe } = req.body;
     if (!username || !password) {
       return res.status(400).json({ error: 'Username and password are required.' });
     }
-    const user = await db.get('SELECT * FROM users WHERE username = ? OR email = ?', [
+    const user = await db.get('SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)', [
       username.trim(),
       username.trim(),
     ]);
@@ -206,9 +214,33 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(403).json({ error: 'This user account is inactive. Contact Admin.' });
     }
 
-    const token = signToken({ user_id: user.user_id, role: user.role, username: user.username });
+    const token = signToken({ user_id: user.user_id, role: user.role, username: user.username }, Boolean(rememberMe));
     const { password_hash: _ph, ...safeUser } = user;
     res.json({ token, user: safeUser });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/change-password', requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Current password and new password are required.' });
+    }
+    if (String(newPassword).length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+    }
+    const userRow = await db.get('SELECT * FROM users WHERE user_id = ?', [req.user.user_id]);
+    if (!userRow || !verifyPassword(currentPassword, userRow.password_hash)) {
+      return res.status(400).json({ error: 'Current password is incorrect.' });
+    }
+    await db.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE user_id = ?', [
+      hashPassword(newPassword),
+      getISTDateTime(),
+      req.user.user_id,
+    ]);
+    res.json({ message: 'Password updated successfully.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -422,24 +454,52 @@ app.post('/api/admin/clear-data', requireAuth, requireAdmin, async (req, res) =>
 
 app.post('/api/admin/reseed', requireAuth, requireAdmin, async (req, res) => {
   try {
-    await db.transaction(async (tx) => {
-      await tx.run('DELETE FROM notifications');
-      await tx.run('DELETE FROM customer_credits');
-      await tx.run('DELETE FROM payments');
-      await tx.run('DELETE FROM inventory_movements');
-      await tx.run('DELETE FROM sale_items');
-      await tx.run('DELETE FROM sales');
-      await tx.run('DELETE FROM stock_batches');
-      await tx.run('DELETE FROM purchase_items');
-      await tx.run('DELETE FROM purchases');
-      await tx.run('DELETE FROM expenses');
-      await tx.run('DELETE FROM products');
-      await tx.run('DELETE FROM customers');
-      await tx.run('DELETE FROM suppliers');
-    });
-    await seedInitialStoreData(true);
+    await resetDemoDataSafely(db, getISTDate, getISTDateTime, addDaysIST);
     await syncStoreNotifications();
-    res.json({ message: 'Sample Aditya Provisions store data restored.' });
+    res.json({ message: 'Demo store data reset cleanly without deleting genuine records.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// 2B. DEMO DATA MANAGEMENT (Preserves Genuine Store Records)
+// -----------------------------------------------------------------------------
+
+app.get('/api/demo/status', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    res.json(await getDemoStatus(db));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/demo/load', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await seedDemoDataset(db, getISTDate, getISTDateTime, addDaysIST);
+    await db.run('UPDATE store_settings SET demo_initialized = 1 WHERE setting_id = 1');
+    await syncStoreNotifications();
+    res.json({ message: 'Demo grocery data loaded.', status: await getDemoStatus(db) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/demo/reset', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await resetDemoDataSafely(db, getISTDate, getISTDateTime, addDaysIST);
+    await syncStoreNotifications();
+    res.json({ message: 'Demo data reset cleanly (genuine records preserved).', status: await getDemoStatus(db) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/demo/clear-transactions', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await clearDemoTransactionsOnly(db);
+    await syncStoreNotifications();
+    res.json({ message: 'Demo transactions cleared (catalog & genuine records preserved).', status: await getDemoStatus(db) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2062,6 +2122,16 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
       .sort((a, b) => a.days_remaining - b.days_remaining);
 
     const custCountRow = await db.get('SELECT COUNT(*) AS cnt FROM customers');
+    const purSumRow = await db.get('SELECT COALESCE(SUM(total_amount), 0) AS total_purchases FROM purchases');
+
+    const totalRevenueAll = completedSales.reduce((sum, s) => sum + Number(s.total_amount), 0);
+    const totalCOGSAll = completedSales.reduce((sum, s) => {
+      const lines = itemsBySale.get(s.sale_id) || [];
+      return sum + lines.reduce((ls, l) => ls + Number(l.cost_price) * Number(l.quantity), 0);
+    }, 0);
+    const totalExpensesAll = (await db.query('SELECT amount FROM expenses')).reduce((sum, e) => sum + Number(e.amount), 0);
+    const grossProfitAll = totalRevenueAll - totalCOGSAll;
+    const netProfitAll = grossProfitAll - totalExpensesAll;
 
     // Sales growth %
     const salesGrowthPct =
@@ -2164,6 +2234,10 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
         today_profit: Number(todayNetProfit.toFixed(2)),
         yesterday_profit: Number(yesterdayNetProfit.toFixed(2)),
         total_customers: Number(custCountRow?.cnt || 0),
+        total_orders: completedSales.length,
+        total_purchases: Number((purSumRow?.total_purchases || 0).toFixed(2)),
+        gross_profit: Number(grossProfitAll.toFixed(2)),
+        net_profit: Number(netProfitAll.toFixed(2)),
       },
       today_overview: {
         total_sales: Number(todaySalesTotal.toFixed(2)),

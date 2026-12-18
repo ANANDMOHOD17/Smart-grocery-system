@@ -299,6 +299,10 @@ export interface DashboardData {
     today_profit: number;
     yesterday_profit: number;
     total_customers: number;
+    total_orders?: number;
+    total_purchases?: number;
+    gross_profit?: number;
+    net_profit?: number;
   };
   today_overview: {
     total_sales: number;

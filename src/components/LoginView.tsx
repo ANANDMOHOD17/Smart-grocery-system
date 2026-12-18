@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Store, Lock, User as UserIcon, ShieldCheck, UserCheck, AlertCircle, Loader2, Server } from 'lucide-react';
+import {
+  Store,
+  Lock,
+  User as UserIcon,
+  AlertCircle,
+  Loader2,
+  Server,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
 import { api, setAuthToken } from '../services/api';
 import { User } from '../types';
 
@@ -8,8 +17,10 @@ interface LoginViewProps {
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [serverStatus, setServerStatus] = useState<{ online: boolean; engine?: string } | null>(null);
@@ -26,25 +37,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
     setError('');
     setLoading(true);
     try {
-      const res = await api.login(username.trim(), password);
-      setAuthToken(res.token);
+      const res = await api.login(username.trim(), password, rememberMe);
+      setAuthToken(res.token, rememberMe);
       onLoginSuccess(res.user);
     } catch (err: any) {
-      setError(err.message || 'Unable to sign in. Check credentials and server status.');
+      setError(err.message || 'Invalid username or password.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const quickFill = (role: 'Admin' | 'Staff') => {
-    if (role === 'Admin') {
-      setUsername('admin');
-      setPassword('admin123');
-    } else {
-      setUsername('staff');
-      setPassword('staff123');
-    }
-    setError('');
   };
 
   return (
@@ -59,16 +59,16 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             ADITYA PROVISIONS
           </h1>
           <p className="text-sm text-slate-300">
-            Aditya Provisions – Store Management System
+            Smart Store Management System
           </p>
         </div>
 
         {/* Sign-in Card */}
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xl p-6 sm:p-7 space-y-5">
           <div>
-            <h2 className="text-lg font-bold text-[#0F172A]">Store Sign In</h2>
+            <h2 className="text-xl font-bold text-[#0F172A]">Welcome Back, Admin!</h2>
             <p className="text-sm text-slate-500 mt-0.5">
-              Sign in with your store operator credentials
+              Sign in with your Aditya Provisions store account
             </p>
           </div>
 
@@ -79,7 +79,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                 <span>Backend API Server Not Connected</span>
               </p>
               <p>
-                Aditya Provisions requires the Express + SQL backend (<code>npm run server</code> locally, or <code>VITE_API_URL</code> configured for live hosting).
+                Run <code>npm run server</code> locally or configure <code>VITE_API_URL</code> for live hosting.
               </p>
             </div>
           )}
@@ -94,7 +94,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           {error && (
             <div
               role="alert"
-              className="p-3 rounded-lg bg-red-50 border border-red-200 text-[#B12704] text-sm font-medium flex items-start gap-2.5"
+              className="p-3 rounded-lg bg-red-50 border border-red-200 text-[#B91C1C] text-sm font-medium flex items-start gap-2.5"
             >
               <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
               <span>{error}</span>
@@ -104,7 +104,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="login-username" className="block text-sm font-semibold text-slate-800 mb-1.5">
-                Username or Email
+                Username
               </label>
               <div className="relative">
                 <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -112,9 +112,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                   id="login-username"
                   type="text"
                   required
+                  autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Enter username"
+                  placeholder="Enter your username"
                   className="w-full min-h-[44px] pl-10 pr-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:bg-white focus:border-[#15803D]"
                 />
               </div>
@@ -128,14 +129,35 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   id="login-password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password"
-                  className="w-full min-h-[44px] pl-10 pr-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:bg-white focus:border-[#15803D]"
+                  placeholder="Enter your password"
+                  className="w-full min-h-[44px] pl-10 pr-11 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:bg-white focus:border-[#15803D]"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 accent-[#15803D]"
+                />
+                <span>Remember Me</span>
+              </label>
             </div>
 
             <button
@@ -145,41 +167,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               className="w-full min-h-[46px] px-5 py-2.5 bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{loading ? 'Signing in...' : 'Sign in to Aditya Provisions'}</span>
+              <span>{loading ? 'Signing in...' : 'Login'}</span>
             </button>
           </form>
-
-          {/* Role Quick Fill */}
-          <div className="pt-4 border-t border-slate-200 space-y-2">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Quick Fill Store Accounts
-            </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => quickFill('Admin')}
-                className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 hover:border-[#15803D] hover:bg-emerald-50/50 text-left flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <ShieldCheck className="w-4 h-4 text-[#15803D] flex-shrink-0" />
-                <div>
-                  <p className="text-xs font-bold text-slate-900">Admin</p>
-                  <p className="text-[11px] text-slate-500 font-mono">admin / admin123</p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => quickFill('Staff')}
-                className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 hover:border-amber-500 hover:bg-amber-50/50 text-left flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <UserCheck className="w-4 h-4 text-amber-600 flex-shrink-0" />
-                <div>
-                  <p className="text-xs font-bold text-slate-900">Staff</p>
-                  <p className="text-[11px] text-slate-500 font-mono">staff / staff123</p>
-                </div>
-              </button>
-            </div>
-          </div>
         </div>
 
         <p className="text-center text-xs text-slate-400">

@@ -188,12 +188,14 @@ export default function App() {
         onMarkNotificationRead={handleMarkNotificationRead}
         onMarkAllRead={handleMarkAllRead}
         onLogout={handleLogout}
+        notify={notify}
       >
         {activeTab === 'dashboard' && (
           <DashboardView
             data={dashboard}
             loading={dashboardLoading}
             userRole={user.role}
+            userFullName={user.full_name}
             onRefresh={loadAllStoreData}
             setActiveTab={setActiveTab}
           />
