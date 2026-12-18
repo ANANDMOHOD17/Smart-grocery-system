@@ -9,7 +9,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
 import { pool } from './db.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -584,6 +583,7 @@ export async function initDatabase() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
+  const { DatabaseSync } = await import('node:sqlite');
   sqliteDb = new DatabaseSync(SQLITE_PATH);
   createSqliteSchema(sqliteDb);
   engine = 'sqlite';
