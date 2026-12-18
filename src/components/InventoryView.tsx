@@ -7,16 +7,19 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { InventoryMovement, Product, StockBatch } from '../types';
+import { InventoryMovement, Product, StockBatch, UserRole } from '../types';
 import { formatDateIN, formatDateTimeIN, formatINR, formatNumberIN } from '../utils/format';
+import { useEscapeKey } from '../utils/useEscapeKey';
 import { api } from '../services/api';
 
 interface InventoryViewProps {
+  userRole: UserRole;
   onRefreshGlobal: () => Promise<void>;
   notify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
-export const InventoryView: React.FC<InventoryViewProps> = ({ onRefreshGlobal, notify }) => {
+export const InventoryView: React.FC<InventoryViewProps> = ({ userRole, onRefreshGlobal, notify }) => {
+  const isAdmin = userRole === 'Admin';
   const [tab, setTab] = useState<'stock' | 'low_stock' | 'movements' | 'batches'>('stock');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -59,6 +62,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onRefreshGlobal, n
   useEffect(() => {
     loadData();
   }, []);
+
+  useEscapeKey(Boolean(adjustProduct), () => setAdjustProduct(null));
 
   const filteredProducts = products.filter((p) => {
     const q = search.trim().toLowerCase();
@@ -192,7 +197,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onRefreshGlobal, n
                     <th className="py-3 px-4">Min</th>
                     <th className="py-3 px-4">Valuation (Cost)</th>
                     <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Adjust</th>
+                    {isAdmin && <th className="py-3 px-4 text-right">Adjust</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -237,21 +242,23 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onRefreshGlobal, n
                               : 'In Stock'}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAdjustProduct(p);
-                              setMovementType('STOCK_ADJUSTED');
-                              setQtyDelta(0);
-                              setNotes('');
-                            }}
-                            className="ap-btn-secondary px-3 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <SlidersHorizontal className="w-3.5 h-3.5" />
-                            <span>Adjust</span>
-                          </button>
-                        </td>
+                        {isAdmin && (
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAdjustProduct(p);
+                                setMovementType('STOCK_ADJUSTED');
+                                setQtyDelta(0);
+                                setNotes('');
+                              }}
+                              className="ap-btn-secondary px-3 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <SlidersHorizontal className="w-3.5 h-3.5" />
+                              <span>Adjust</span>
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -364,7 +371,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onRefreshGlobal, n
 
       {/* Adjust Stock Modal */}
       {adjustProduct && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Adjust Stock"
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>

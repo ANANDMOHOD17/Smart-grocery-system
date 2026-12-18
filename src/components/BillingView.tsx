@@ -24,6 +24,7 @@ import {
   UserRole,
 } from '../types';
 import { formatDateTimeIN, formatINR } from '../utils/format';
+import { useEscapeKey } from '../utils/useEscapeKey';
 import { api } from '../services/api';
 import { InvoiceModal } from './InvoiceModal';
 
@@ -74,6 +75,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const [newCustName, setNewCustName] = useState('');
   const [newCustMobile, setNewCustMobile] = useState('');
   const [newCustAddr, setNewCustAddr] = useState('');
+  useEscapeKey(showAddCust, () => setShowAddCust(false));
 
   const gstEnabled = settings ? settings.gst_enabled : true;
   const enabledMethods: PaymentMethod[] =
@@ -758,7 +760,12 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
       {/* Quick Add Customer Modal */}
       {showAddCust && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick Register Customer"
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <h3 className="text-lg font-bold text-[#0F172A]">Quick Register Customer</h3>

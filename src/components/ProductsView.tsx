@@ -12,7 +12,8 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import { Category, Product, Supplier, UserRole } from '../types';
-import { formatDateIN, formatINR } from '../utils/format';
+import { formatDateIN, formatINR, toCsvCell } from '../utils/format';
+import { useEscapeKey } from '../utils/useEscapeKey';
 import { api } from '../services/api';
 
 interface ProductsViewProps {
@@ -53,6 +54,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [barcodeProduct, setBarcodeProduct] = useState<Product | null>(null);
+  useEscapeKey(isModalOpen, () => setIsModalOpen(false));
+  useEscapeKey(Boolean(barcodeProduct), () => setBarcodeProduct(null));
   const [saving, setSaving] = useState(false);
 
   const [form, setForm] = useState({
@@ -212,10 +215,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     const rows = filtered.map((p) => [
       p.sku,
       p.barcode || '',
-      `"${p.product_name.replace(/"/g, '""')}"`,
-      `"${(p.brand || '').replace(/"/g, '""')}"`,
-      `"${p.category_name || ''}"`,
-      `"${p.supplier_name || ''}"`,
+      p.product_name,
+      p.brand || '',
+      p.category_name || '',
+      p.supplier_name || '',
       p.unit,
       p.purchase_price,
       p.selling_price,
@@ -226,7 +229,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       p.expiry_date || '',
       p.status,
     ]);
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const csv = [
+      headers.map((h) => toCsvCell(h)).join(','),
+      ...rows.map((r) => r.map((cell) => toCsvCell(cell)).join(',')),
+    ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -517,7 +523,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       {/* Add / Edit Product Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editing ? 'Edit Product' : 'Add New Product'}
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl">
             <div className="p-5 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
               <h3 className="text-lg font-bold text-[#0F172A]">
@@ -752,7 +763,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       {/* Barcode Modal */}
       {barcodeProduct && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Product Barcode"
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-sm w-full text-center space-y-4">
             <h3 className="text-lg font-bold text-[#0F172A]">ADITYA PROVISIONS</h3>
             <p className="text-sm font-semibold text-slate-700">{barcodeProduct.product_name}</p>

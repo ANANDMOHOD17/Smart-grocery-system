@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Wallet, Plus, Edit2, Trash2, X } from 'lucide-react';
 import { Expense } from '../types';
 import { formatDateIN, formatINR, getTodayIST } from '../utils/format';
+import { useEscapeKey } from '../utils/useEscapeKey';
 import { api } from '../services/api';
 
 interface ExpensesViewProps {
@@ -26,6 +27,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
   notify,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  useEscapeKey(isModalOpen, () => setIsModalOpen(false));
   const [editing, setEditing] = useState<Expense | null>(null);
   const [form, setForm] = useState({
     category: EXPENSE_CATEGORIES[0],
@@ -167,7 +169,12 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editing ? 'Edit Expense' : 'Add Store Expense'}
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <h3 className="text-lg font-bold text-[#0F172A]">{editing ? 'Edit Expense' : 'Add Store Expense'}</h3>

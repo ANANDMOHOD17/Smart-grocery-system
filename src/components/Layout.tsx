@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { ActiveTab, StoreNotification, StoreSettings, User } from '../types';
 import { formatDateIN, formatTimeIN } from '../utils/format';
+import { useEscapeKey } from '../utils/useEscapeKey';
 import { api } from '../services/api';
 
 interface LayoutProps {
@@ -61,6 +62,8 @@ export const Layout: React.FC<LayoutProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingPwd, setSavingPwd] = useState(false);
+  useEscapeKey(showProfileModal, () => setShowProfileModal(false));
+  useEscapeKey(mobileMenuOpen, () => setMobileMenuOpen(false));
 
   const isAdmin = user.role === 'Admin';
   const roleLabel = isAdmin ? 'Administrator' : 'Staff';
@@ -427,7 +430,12 @@ export const Layout: React.FC<LayoutProps> = ({
 
       {/* Profile & Change Password Modal */}
       {showProfileModal && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Operator Profile"
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-md w-full shadow-2xl space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>

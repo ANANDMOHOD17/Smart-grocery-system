@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Printer, Download, X, FileText, Receipt } from 'lucide-react';
 import { Sale, StoreSettings } from '../types';
 import { formatDateTimeIN, formatINR } from '../utils/format';
+import { useEscapeKey } from '../utils/useEscapeKey';
 
 interface InvoiceModalProps {
   sale: Sale | null;
@@ -11,6 +12,7 @@ interface InvoiceModalProps {
 
 export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onClose }) => {
   const [layout, setLayout] = useState<'a4' | 'thermal'>('a4');
+  useEscapeKey(Boolean(sale), onClose);
 
   if (!sale) return null;
 
@@ -23,7 +25,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, settings, onCl
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/70 flex items-center justify-center p-3 sm:p-6 z-50">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Invoice ${sale.invoice_no}`}
+      className="fixed inset-0 bg-slate-950/70 flex items-center justify-center p-3 sm:p-6 z-50"
+    >
       <div className="bg-white rounded-xl max-w-3xl w-full max-h-[92vh] flex flex-col border border-slate-200 shadow-2xl overflow-hidden">
         {/* Toolbar (hidden when printing) */}
         <div className="no-print px-5 py-3.5 bg-[#0F172A] text-white flex flex-wrap items-center justify-between gap-3">

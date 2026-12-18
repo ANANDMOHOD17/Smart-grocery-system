@@ -103,3 +103,13 @@ export function getGreetingIST(): string {
   if (h < 17) return 'Good Afternoon';
   return 'Good Evening';
 }
+
+/**
+ * Formats and neutralizes CSV cells against spreadsheet formula injection (=, +, -, @, tab, CR)
+ */
+export function toCsvCell(value: unknown): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const isNegativeNumber = /^-\d+(\.\d+)?$/.test(raw.trim());
+  const safe = !isNegativeNumber && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}

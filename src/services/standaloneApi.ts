@@ -734,6 +734,13 @@ function getSafeUser(u: UserRow): User {
   return safe;
 }
 
+function ensureAdmin(state: StandaloneState): void {
+  const actor = state.users.find((u) => u.user_id === currentUserId);
+  if (!actor || actor.role !== 'Admin') {
+    throw new Error('Admin permission required for this action.');
+  }
+}
+
 export const standaloneApi = {
   async getHealth() {
     await getState();
@@ -777,11 +784,13 @@ export const standaloneApi = {
 
   async getUsers() {
     const state = await getState();
+    ensureAdmin(state);
     return state.users.map(getSafeUser);
   },
 
   async createUser(data: { username: string; email: string; password: string; full_name: string; role: 'Admin' | 'Staff'; phone?: string }) {
     const state = await getState();
+    ensureAdmin(state);
     if (state.users.some((u) => u.username.toLowerCase() === data.username.trim().toLowerCase())) {
       throw new Error('Username already exists.');
     }
@@ -803,6 +812,7 @@ export const standaloneApi = {
 
   async updateUser(id: number, data: Partial<User> & { password?: string }) {
     const state = await getState();
+    ensureAdmin(state);
     const u = state.users.find((x) => x.user_id === id);
     if (!u) throw new Error('User not found.');
     if (data.full_name) u.full_name = data.full_name;
@@ -821,6 +831,7 @@ export const standaloneApi = {
 
   async updateSettings(data: Partial<StoreSettings>) {
     const state = await getState();
+    ensureAdmin(state);
     state.settings = { ...state.settings, ...data, updated_at: getISTDateTime() };
     await saveState(state);
     return state.settings;
@@ -828,12 +839,14 @@ export const standaloneApi = {
 
   async exportBackup() {
     const state = await getState();
+    ensureAdmin(state);
     const { users: _u, ...rest } = state;
     return { exported_at: getISTDateTime(), store: 'ADITYA PROVISIONS', data: rest };
   },
 
   async clearStoreData() {
     const state = await getState();
+    ensureAdmin(state);
     state.suppliers = [];
     state.products = [];
     state.batches = [];
@@ -850,6 +863,7 @@ export const standaloneApi = {
 
   async getDemoStatus() {
     const state = await getState();
+    ensureAdmin(state);
     const count = <T extends { is_demo?: number }>(arr: T[]) => ({
       demo: arr.filter((x) => x.is_demo === 1).length,
       genuine: arr.filter((x) => !x.is_demo).length,
@@ -869,6 +883,7 @@ export const standaloneApi = {
 
   async loadDemoData() {
     const state = await getState();
+    ensureAdmin(state);
     populateDemoIntoState(state);
     await saveState(state);
     return { message: 'Demo grocery data loaded.', status: await this.getDemoStatus() };
@@ -876,6 +891,7 @@ export const standaloneApi = {
 
   async resetDemoData() {
     const state = await getState();
+    ensureAdmin(state);
     const usedProdIds = new Set<number>();
     for (const s of state.sales.filter((x) => !x.is_demo)) {
       s.items.forEach((i) => usedProdIds.add(i.product_id));
@@ -904,6 +920,7 @@ export const standaloneApi = {
 
   async clearDemoTransactions() {
     const state = await getState();
+    ensureAdmin(state);
     state.sales = state.sales.filter((x) => !x.is_demo);
     state.purchases = state.purchases.filter((x) => !x.is_demo);
     state.expenses = state.expenses.filter((x) => !x.is_demo);
@@ -929,6 +946,7 @@ export const standaloneApi = {
 
   async createCategory(data: Partial<Category>) {
     const state = await getState();
+    ensureAdmin(state);
     if (!data.category_name?.trim()) throw new Error('Category name is required.');
     const cat: Category & { is_demo?: number } = {
       category_id: nextId(state.categories, 'category_id'),
@@ -948,6 +966,7 @@ export const standaloneApi = {
 
   async updateCategory(id: number, data: Partial<Category>) {
     const state = await getState();
+    ensureAdmin(state);
     const cat = state.categories.find((c) => c.category_id === id);
     if (!cat) throw new Error('Category not found.');
     Object.assign(cat, data);
@@ -957,6 +976,7 @@ export const standaloneApi = {
 
   async deleteCategory(id: number) {
     const state = await getState();
+    ensureAdmin(state);
     if (state.products.some((p) => p.category_id === id)) {
       throw new Error('Cannot delete category with assigned products.');
     }
@@ -979,6 +999,7 @@ export const standaloneApi = {
 
   async createSupplier(data: Partial<Supplier>) {
     const state = await getState();
+    ensureAdmin(state);
     if (!data.supplier_name?.trim() || !data.phone?.trim()) throw new Error('Supplier name and phone are required.');
     const sup: Supplier & { is_demo?: number } = {
       supplier_id: nextId(state.suppliers, 'supplier_id'),
@@ -1002,6 +1023,7 @@ export const standaloneApi = {
 
   async updateSupplier(id: number, data: Partial<Supplier>) {
     const state = await getState();
+    ensureAdmin(state);
     const s = state.suppliers.find((x) => x.supplier_id === id);
     if (!s) throw new Error('Supplier not found.');
     Object.assign(s, data);
@@ -1011,6 +1033,7 @@ export const standaloneApi = {
 
   async deleteSupplier(id: number) {
     const state = await getState();
+    ensureAdmin(state);
     if (state.products.some((p) => p.supplier_id === id) || state.purchases.some((p) => p.supplier_id === id)) {
       throw new Error('Cannot delete supplier linked to products or purchases.');
     }
@@ -1021,6 +1044,7 @@ export const standaloneApi = {
 
   async paySupplier(id: number, data: { amount: number }) {
     const state = await getState();
+    ensureAdmin(state);
     const s = state.suppliers.find((x) => x.supplier_id === id);
     if (!s) throw new Error('Supplier not found.');
     const amt = Math.min(Number(data.amount || 0), s.outstanding_balance);
@@ -1057,6 +1081,7 @@ export const standaloneApi = {
 
   async createProduct(data: Partial<Product>) {
     const state = await getState();
+    ensureAdmin(state);
     const sku = (data.sku || '').trim().toUpperCase();
     if (!sku || !data.product_name?.trim()) throw new Error('SKU and Product Name are required.');
     if (state.products.some((p) => p.sku.toUpperCase() === sku)) throw new Error(`Duplicate SKU "${sku}" exists.`);
@@ -1123,6 +1148,7 @@ export const standaloneApi = {
 
   async updateProduct(id: number, data: Partial<Product>) {
     const state = await getState();
+    ensureAdmin(state);
     const p = state.products.find((x) => x.product_id === id);
     if (!p) throw new Error('Product not found.');
     const prevQty = p.quantity;
@@ -1150,6 +1176,7 @@ export const standaloneApi = {
 
   async deleteProduct(id: number) {
     const state = await getState();
+    ensureAdmin(state);
     if (state.sales.some((s) => s.items.some((i) => i.product_id === id))) {
       throw new Error('Cannot delete product referenced in sales history.');
     }
@@ -1162,6 +1189,7 @@ export const standaloneApi = {
     let imported = 0;
     const errors: string[] = [];
     const state = await getState();
+    ensureAdmin(state);
     for (let i = 0; i < rows.length; i++) {
       try {
         const r = rows[i];
@@ -1241,6 +1269,7 @@ export const standaloneApi = {
 
   async adjustStock(data: { product_id: number; movement_type: InventoryMovement['movement_type']; quantity_changed: number; notes?: string; batch_id?: number | null }) {
     const state = await getState();
+    ensureAdmin(state);
     const p = state.products.find((x) => x.product_id === data.product_id);
     if (!p) throw new Error('Product not found.');
     const delta =
@@ -1277,11 +1306,13 @@ export const standaloneApi = {
 
   async getPurchases() {
     const state = await getState();
+    ensureAdmin(state);
     return state.purchases;
   },
 
   async createPurchase(data: any) {
     const state = await getState();
+    ensureAdmin(state);
     const sup = state.suppliers.find((s) => s.supplier_id === data.supplier_id);
     if (!sup) throw new Error('Supplier not found.');
     let subtotal = 0;
@@ -1342,6 +1373,7 @@ export const standaloneApi = {
 
   async receivePurchase(id: number) {
     const state = await getState();
+    ensureAdmin(state);
     const po = state.purchases.find((p) => p.purchase_id === id);
     if (!po) throw new Error('Purchase not found.');
     if (po.received_status === 'Received') throw new Error('Already received.');
@@ -1452,18 +1484,24 @@ export const standaloneApi = {
 
     let subtotal = 0;
     const lines: any[] = [];
+    const requestedQtyMap = new Map<number, number>();
     for (const item of data.items) {
+      const qty = Number(item.quantity);
+      if (Number.isNaN(qty) || qty <= 0) throw new Error('All item quantities must be greater than zero.');
       const p = state.products.find((x) => x.product_id === item.product_id);
       if (!p) throw new Error('Product not found.');
+      if (p.status === 'Discontinued') throw new Error(`"${p.product_name}" is discontinued and cannot be sold.`);
       if (p.expiry_date && daysBetween(p.expiry_date, today) < 0) {
         throw new Error(`Expired product blocked: "${p.product_name}" expired on ${p.expiry_date}.`);
       }
-      if (p.quantity < item.quantity) {
+      const cumulativeQty = Number(((requestedQtyMap.get(p.product_id) || 0) + qty).toFixed(3));
+      requestedQtyMap.set(p.product_id, cumulativeQty);
+      if (p.quantity < cumulativeQty) {
         throw new Error(`Insufficient stock for "${p.product_name}". Available: ${p.quantity}`);
       }
-      const base = Number((item.quantity * p.selling_price).toFixed(2));
+      const base = Number((qty * p.selling_price).toFixed(2));
       subtotal += base;
-      lines.push({ p, qty: item.quantity, base });
+      lines.push({ p, qty, base });
     }
 
     const dVal = Number(data.discount_value || 0);
@@ -1506,7 +1544,13 @@ export const standaloneApi = {
     if (due > 0 && !data.customer_id) throw new Error('Select a customer for Credit / Udhaar or partial payments.');
 
     const cust = data.customer_id ? state.customers.find((c) => c.customer_id === data.customer_id) : null;
-    const invNo = `${state.settings.invoice_prefix || 'AP'}-${today.replace(/-/g, '')}-${String(state.sales.length + 1).padStart(4, '0')}`;
+    const dayPrefix = `${state.settings.invoice_prefix || 'AP'}-${today.replace(/-/g, '')}-`;
+    const maxSeq = state.sales.reduce((mx, row) => {
+      if (!row.invoice_no?.startsWith(dayPrefix)) return mx;
+      const suffix = Number(row.invoice_no.slice(dayPrefix.length));
+      return Number.isFinite(suffix) && suffix > mx ? suffix : mx;
+    }, 0);
+    const invNo = `${dayPrefix}${String(maxSeq + 1).padStart(4, '0')}`;
     const saleId = nextId(state.sales, 'sale_id');
 
     const newSale: Sale & { is_demo?: number } = {
@@ -1587,6 +1631,7 @@ export const standaloneApi = {
 
   async refundSale(id: number) {
     const state = await getState();
+    ensureAdmin(state);
     const sale = state.sales.find((s) => s.sale_id === id);
     if (!sale) throw new Error('Sale not found.');
     if (sale.status === 'REFUNDED') throw new Error('Already refunded.');
@@ -1612,11 +1657,13 @@ export const standaloneApi = {
 
   async getExpenses() {
     const state = await getState();
+    ensureAdmin(state);
     return state.expenses;
   },
 
   async createExpense(data: Partial<Expense>) {
     const state = await getState();
+    ensureAdmin(state);
     const exp: Expense & { is_demo?: number } = {
       expense_id: nextId(state.expenses, 'expense_id'),
       category: data.category || 'Other Expenses',
@@ -1635,6 +1682,7 @@ export const standaloneApi = {
 
   async updateExpense(id: number, data: Partial<Expense>) {
     const state = await getState();
+    ensureAdmin(state);
     const e = state.expenses.find((x) => x.expense_id === id);
     if (!e) throw new Error('Expense not found.');
     Object.assign(e, data);
@@ -1644,6 +1692,7 @@ export const standaloneApi = {
 
   async deleteExpense(id: number) {
     const state = await getState();
+    ensureAdmin(state);
     state.expenses = state.expenses.filter((x) => x.expense_id !== id);
     await saveState(state);
     return { deleted: true };
@@ -1658,14 +1707,16 @@ export const standaloneApi = {
     const yestSales = completed.filter((s) => s.sale_date.slice(0, 10) === yesterday);
 
     const sumTotal = (arr: Sale[]) => arr.reduce((s, x) => s + x.total_amount, 0);
+    const sumTax = (arr: Sale[]) => arr.reduce((s, x) => s + (x.tax_amount || 0), 0);
     const sumCost = (arr: Sale[]) => arr.reduce((s, x) => s + x.items.reduce((ls, l) => ls + l.cost_price * l.quantity, 0), 0);
     const sumExp = (d: string) => state.expenses.filter((e) => e.expense_date === d).reduce((s, e) => s + e.amount, 0);
 
     const todayTotal = sumTotal(todaySales);
     const yestTotal = sumTotal(yestSales);
-    const todayProfit = todayTotal - sumCost(todaySales) - sumExp(today);
-    const yestProfit = yestTotal - sumCost(yestSales) - sumExp(yesterday);
+    const todayProfit = (todayTotal - sumTax(todaySales)) - sumCost(todaySales) - sumExp(today);
+    const yestProfit = (yestTotal - sumTax(yestSales)) - sumCost(yestSales) - sumExp(yesterday);
     const allRev = sumTotal(completed);
+    const allTax = sumTax(completed);
     const allCogs = sumCost(completed);
     const allExp = state.expenses.reduce((s, e) => s + e.amount, 0);
 
@@ -1748,8 +1799,8 @@ export const standaloneApi = {
         total_customers: state.customers.length,
         total_orders: completed.length,
         total_purchases: Number(state.purchases.reduce((s, p) => s + p.total_amount, 0).toFixed(2)),
-        gross_profit: Number((allRev - allCogs).toFixed(2)),
-        net_profit: Number((allRev - allCogs - allExp).toFixed(2)),
+        gross_profit: Number(((allRev - allTax) - allCogs).toFixed(2)),
+        net_profit: Number(((allRev - allTax) - allCogs - allExp).toFixed(2)),
       },
       today_overview: {
         total_sales: Number(todayTotal.toFixed(2)),
@@ -1770,6 +1821,7 @@ export const standaloneApi = {
 
   async getReports(from?: string, to?: string) {
     const state = await getState();
+    ensureAdmin(state);
     const f = from || '1970-01-01';
     const t = to || '2999-12-31';
     const sales = state.sales.filter((s) => s.status === 'COMPLETED' && s.sale_date.slice(0, 10) >= f && s.sale_date.slice(0, 10) <= t);
@@ -1778,9 +1830,10 @@ export const standaloneApi = {
     const prods = await this.getProducts();
 
     const totalRev = sales.reduce((s, x) => s + x.total_amount, 0);
+    const totalTax = sales.reduce((s, x) => s + (x.tax_amount || 0), 0);
     const totalCogs = sales.reduce((s, x) => s + x.items.reduce((ls, l) => ls + l.cost_price * l.quantity, 0), 0);
     const totalExp = expenses.reduce((s, x) => s + x.amount, 0);
-    const grossProfit = totalRev - totalCogs;
+    const grossProfit = (totalRev - totalTax) - totalCogs;
     const netProfit = grossProfit - totalExp;
 
     const groupBy = (keyFn: (s: Sale) => string) => {
@@ -1807,13 +1860,15 @@ export const standaloneApi = {
           category_name: p?.category_name || 'General',
           units_sold: 0,
           revenue: 0,
+          tax: 0,
           cogs: 0,
           gross_profit: 0,
         };
         cur.units_sold += l.quantity;
         cur.revenue += l.total_price;
+        cur.tax += l.tax_amount || 0;
         cur.cogs += l.cost_price * l.quantity;
-        cur.gross_profit = cur.revenue - cur.cogs;
+        cur.gross_profit = (cur.revenue - cur.tax) - cur.cogs;
         prodSales.set(l.product_id, cur);
       }
     }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Users, Plus, Edit2, Search, X, IndianRupee, History } from 'lucide-react';
 import { Customer, CustomerCredit, Sale } from '../types';
 import { formatDateIN, formatDateTimeIN, formatINR } from '../utils/format';
+import { useEscapeKey } from '../utils/useEscapeKey';
 import { api } from '../services/api';
 
 interface CustomersViewProps {
@@ -32,6 +33,10 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     sales: Sale[];
     credits: CustomerCredit[];
   } | null>(null);
+
+  useEscapeKey(isModalOpen, () => setIsModalOpen(false));
+  useEscapeKey(Boolean(collectTarget), () => setCollectTarget(null));
+  useEscapeKey(Boolean(historyData), () => setHistoryData(null));
 
   const filtered = customers.filter((c) => {
     const q = search.trim().toLowerCase();
@@ -239,7 +244,12 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
 
       {/* Add/Edit Customer Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editing ? 'Edit Customer' : 'Register Customer'}
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <h3 className="text-lg font-bold text-[#0F172A]">
@@ -275,7 +285,12 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
 
       {/* Collect Udhaar Modal */}
       {collectTarget && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Collect Udhaar Payment"
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>
@@ -315,7 +330,12 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
 
       {/* History & Udhaar Ledger Modal */}
       {historyData && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Customer history for ${historyData.customer.customer_name}`}
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-2xl w-full max-h-[88vh] overflow-y-auto shadow-2xl space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>

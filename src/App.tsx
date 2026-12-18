@@ -59,30 +59,32 @@ export default function App() {
   }, []);
 
   const loadAllStoreData = useCallback(async () => {
+    if (!user) return;
     setDashboardLoading(true);
     try {
+      const admin = user.role === 'Admin';
       const [
         settingsRes,
         dashRes,
         prodRes,
         catRes,
-        supRes,
         custRes,
-        purRes,
         saleRes,
-        expRes,
         notifRes,
+        supRes,
+        purRes,
+        expRes,
       ] = await Promise.all([
         api.getSettings(),
         api.getDashboard(),
         api.getProducts(),
         api.getCategories(),
-        api.getSuppliers(),
         api.getCustomers(),
-        api.getPurchases(),
         api.getSales(),
-        api.getExpenses(),
         api.getNotifications(),
+        admin ? api.getSuppliers() : Promise.resolve([] as Supplier[]),
+        admin ? api.getPurchases() : Promise.resolve([] as Purchase[]),
+        admin ? api.getExpenses() : Promise.resolve([] as Expense[]),
       ]);
       setSettings(settingsRes);
       setDashboard(dashRes);
@@ -104,7 +106,7 @@ export default function App() {
     } finally {
       setDashboardLoading(false);
     }
-  }, [notify]);
+  }, [notify, user]);
 
   useEffect(() => {
     const init = async () => {
@@ -236,11 +238,11 @@ export default function App() {
         )}
 
         {activeTab === 'inventory' && (
-          <InventoryView onRefreshGlobal={loadAllStoreData} notify={notify} />
+          <InventoryView userRole={user.role} onRefreshGlobal={loadAllStoreData} notify={notify} />
         )}
 
         {activeTab === 'expiry' && (
-          <ExpiryView onRefreshGlobal={loadAllStoreData} notify={notify} />
+          <ExpiryView userRole={user.role} onRefreshGlobal={loadAllStoreData} notify={notify} />
         )}
 
         {activeTab === 'purchases' && isAdmin && (

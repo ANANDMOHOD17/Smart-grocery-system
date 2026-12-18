@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Clock, AlertTriangle, CheckCircle2, Trash2 } from 'lucide-react';
-import { StockBatch } from '../types';
+import { StockBatch, UserRole } from '../types';
 import { formatDateIN, formatINR } from '../utils/format';
 import { api } from '../services/api';
 
 interface ExpiryViewProps {
+  userRole: UserRole;
   onRefreshGlobal: () => Promise<void>;
   notify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
-export const ExpiryView: React.FC<ExpiryViewProps> = ({ onRefreshGlobal, notify }) => {
+export const ExpiryView: React.FC<ExpiryViewProps> = ({ userRole, onRefreshGlobal, notify }) => {
+  const isAdmin = userRole === 'Admin';
   const [batches, setBatches] = useState<StockBatch[]>([]);
   const [bucket, setBucket] = useState<'all' | 'expired' | 'd7' | 'd15' | 'd30' | 'safe'>('all');
 
@@ -156,7 +158,7 @@ export const ExpiryView: React.FC<ExpiryViewProps> = ({ onRefreshGlobal, notify 
                     </td>
                     <td className="py-3 px-4 font-mono font-bold">{formatINR(b.stock_value)}</td>
                     <td className="py-3 px-4 text-right">
-                      {days < 0 ? (
+                      {days < 0 && isAdmin ? (
                         <button
                           type="button"
                           onClick={() => handleWriteOffExpired(b)}
@@ -165,6 +167,8 @@ export const ExpiryView: React.FC<ExpiryViewProps> = ({ onRefreshGlobal, notify 
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Write Off</span>
                         </button>
+                      ) : days < 0 ? (
+                        <span className="text-xs font-semibold text-[#B91C1C]">Admin write-off required</span>
                       ) : (
                         <span className="text-xs text-slate-400">Monitored</span>
                       )}

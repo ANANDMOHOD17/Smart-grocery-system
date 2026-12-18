@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Printer, Search, BarChart3 } from 'lucide-react';
-import { formatDateIN, formatDateTimeIN, formatINR } from '../utils/format';
+import { formatDateIN, formatDateTimeIN, formatINR, toCsvCell } from '../utils/format';
 import { api } from '../services/api';
 
 interface ReportsViewProps {
@@ -98,8 +98,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ notify }) => {
     } else if (activeReport === 'product_sales') {
       headers = ['Product', 'Category', 'Units Sold', 'Revenue (INR)', 'COGS (INR)', 'Gross Profit (INR)'];
       rows = (data.product_sales || []).map((r: any) => [
-        `"${r.product_name}"`,
-        `"${r.category_name}"`,
+        r.product_name,
+        r.category_name,
         r.units_sold,
         r.revenue,
         r.cogs,
@@ -109,7 +109,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ notify }) => {
       headers = ['PO No', 'Supplier', 'Date', 'Total (INR)', 'Paid (INR)', 'Payment Status'];
       rows = (data.purchases || []).map((r: any) => [
         r.purchase_invoice_no,
-        `"${r.supplier_name}"`,
+        r.supplier_name,
         r.purchase_date,
         r.total_amount,
         r.amount_paid,
@@ -119,8 +119,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ notify }) => {
       headers = ['SKU', 'Product', 'Category', 'Qty', 'Unit', 'Cost Value (INR)', 'Retail Value (INR)', 'Status'];
       rows = (data.inventory || []).map((r: any) => [
         r.sku,
-        `"${r.product_name}"`,
-        `"${r.category_name}"`,
+        r.product_name,
+        r.category_name,
         r.quantity,
         r.unit,
         r.cost_value,
@@ -131,17 +131,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ notify }) => {
       headers = ['SKU', 'Product', 'Current Stock', 'Min Stock', 'Deficit', 'Supplier'];
       rows = (data.low_stock || []).map((r: any) => [
         r.sku,
-        `"${r.product_name}"`,
+        r.product_name,
         r.quantity,
         r.min_stock,
         r.reorder_deficit,
-        `"${r.supplier_name}"`,
+        r.supplier_name,
       ]);
     } else if (activeReport === 'expiry') {
       headers = ['SKU', 'Product', 'Batch', 'Qty', 'Expiry Date', 'Days Remaining', 'Bucket', 'Stock Value (INR)'];
       rows = (data.expiry || []).map((r: any) => [
         r.sku,
-        `"${r.product_name}"`,
+        r.product_name,
         r.batch_number,
         r.quantity,
         r.expiry_date,
@@ -152,7 +152,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ notify }) => {
     } else if (activeReport === 'customer_credit') {
       headers = ['Customer', 'Mobile', 'Total Purchases (INR)', 'Total Paid (INR)', 'Outstanding Udhaar (INR)'];
       rows = (data.customer_credits || []).map((r: any) => [
-        `"${r.customer_name}"`,
+        r.customer_name,
         r.mobile,
         r.total_purchases,
         r.total_payments,
@@ -169,7 +169,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ notify }) => {
       ]);
     }
 
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const csv = [
+      headers.map((h) => toCsvCell(h)).join(','),
+      ...rows.map((r) => r.map((cell) => toCsvCell(cell)).join(',')),
+    ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

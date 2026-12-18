@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Truck, Plus, Edit2, Trash2, Phone, Mail, MapPin, Search, X, IndianRupee } from 'lucide-react';
 import { Supplier, UserRole } from '../types';
 import { formatINR } from '../utils/format';
+import { useEscapeKey } from '../utils/useEscapeKey';
 import { api } from '../services/api';
 
 interface SuppliersViewProps {
@@ -22,6 +23,8 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [paySupplierTarget, setPaySupplierTarget] = useState<Supplier | null>(null);
+  useEscapeKey(isModalOpen, () => setIsModalOpen(false));
+  useEscapeKey(Boolean(paySupplierTarget), () => setPaySupplierTarget(null));
   const [payAmount, setPayAmount] = useState<number>(0);
   const [payMethod, setPayMethod] = useState('Bank Transfer');
   const [payNotes, setPayNotes] = useState('');
@@ -241,7 +244,12 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
       {/* Add/Edit Supplier Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editing ? 'Edit Supplier' : 'Add Supplier'}
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-lg w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <h3 className="text-lg font-bold text-[#0F172A]">
@@ -256,7 +264,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 <label className="block text-xs font-bold text-slate-700 mb-1">Supplier Name *</label>
                 <input type="text" required value={form.supplier_name} onChange={(e) => setForm({ ...form, supplier_name: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Contact Person</label>
                   <input type="text" value={form.contact_person} onChange={(e) => setForm({ ...form, contact_person: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
@@ -266,7 +274,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <input type="text" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Email</label>
                   <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
@@ -276,8 +284,8 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <input type="text" value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg font-mono uppercase" />
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">Address</label>
                   <input type="text" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
                 </div>
@@ -286,7 +294,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <input type="text" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Lead Time (Days)</label>
                   <input type="number" min="1" value={form.lead_time_days} onChange={(e) => setForm({ ...form, lead_time_days: parseInt(e.target.value) || 1 })} className="w-full min-h-[42px] px-3 border border-slate-300 rounded-lg" />
@@ -310,7 +318,12 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
       {/* Pay Supplier Balance Modal */}
       {paySupplierTarget && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pay Supplier Balance"
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>

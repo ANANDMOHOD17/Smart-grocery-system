@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Plus, X, FileText, ShoppingCart, CheckCircle2 } from 'lucide-react';
 import { Product, Purchase, Supplier, UserRole } from '../types';
 import { formatDateIN, formatDateTimeIN, formatINR } from '../utils/format';
+import { useEscapeKey } from '../utils/useEscapeKey';
 import { api } from '../services/api';
 
 interface PurchasesViewProps {
@@ -24,6 +25,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   const isAdmin = userRole === 'Admin';
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [details, setDetails] = useState<Purchase | null>(null);
+  useEscapeKey(isModalOpen, () => setIsModalOpen(false));
+  useEscapeKey(Boolean(details), () => setDetails(null));
   const [supplierId, setSupplierId] = useState<number>(suppliers[0]?.supplier_id || 1);
   const [receivedStatus, setReceivedStatus] = useState<'Received' | 'Pending'>('Received');
   const [paymentMode, setPaymentMode] = useState<'Paid' | 'Partial' | 'Pending'>('Paid');
@@ -230,7 +233,12 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
 
       {/* Create Purchase Order Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Create Purchase Order"
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <h3 className="text-lg font-bold text-[#0F172A]">Create Purchase Order</h3>
@@ -352,7 +360,12 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
 
       {/* Breakdown Modal */}
       {details && (
-        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Purchase Order ${details.purchase_invoice_no}`}
+          className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50"
+        >
           <div className="ap-card p-6 max-w-lg w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>

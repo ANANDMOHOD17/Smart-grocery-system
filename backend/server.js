@@ -34,9 +34,41 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 const TOKEN_SECRET = process.env.JWT_SECRET || 'aditya_provisions_local_secret_key_change_in_prod';
+const ALLOWED_ORIGINS = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+  : null;
 
-app.use(cors());
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  next();
+});
+app.use(
+  cors(
+    ALLOWED_ORIGINS?.length
+      ? { origin: ALLOWED_ORIGINS, credentials: false }
+      : undefined
+  )
+);
 app.use(express.json({ limit: '5mb' }));
+
+// Sliding-window rate limit for auth endpoints
+const authAttempts = new Map();
+function authRateLimit(req, res, next) {
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const windowMs = 10 * 60 * 1000;
+  const recent = (authAttempts.get(ip) || []).filter((ts) => now - ts < windowMs);
+  if (recent.length >= 30) {
+    return res.status(429).json({ error: 'Too many login attempts. Please wait a few minutes and try again.' });
+  }
+  recent.push(now);
+  authAttempts.set(ip, recent);
+  next();
+}
 
 // -----------------------------------------------------------------------------
 // AUTH HELPERS (HMAC-SHA256 Signed Stateless Token)
@@ -197,7 +229,7 @@ app.get('/api/public/store', async (req, res) => {
 // 1. AUTHENTICATION & USERS
 // -----------------------------------------------------------------------------
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', authRateLimit, async (req, res) => {
   try {
     const { username, password, rememberMe } = req.body;
     if (!username || !password) {
@@ -1137,7 +1169,7 @@ app.get('/api/inventory/overview', requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/inventory/adjust', requireAuth, async (req, res) => {
+app.post('/api/inventory/adjust', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { product_id, movement_type, quantity_changed, notes, batch_id } = req.body;
     const qtyDelta = Number(quantity_changed);
@@ -1215,7 +1247,7 @@ app.post('/api/inventory/adjust', requireAuth, async (req, res) => {
 // 7. PURCHASES
 // -----------------------------------------------------------------------------
 
-app.get('/api/purchases', requireAuth, async (req, res) => {
+app.get('/api/purchases', requireAuth, requireAdmin, async (req, res) => {
   try {
     const purchases = await db.query(
       `SELECT p.*, s.supplier_name, u.full_name AS user_name
@@ -1664,17 +1696,28 @@ app.post('/api/sales/checkout', requireAuth, async (req, res) => {
       let totalTax = 0;
       const resolvedLines = [];
 
-      // 1. Validate every item (exists, active, not expired, sufficient stock)
+      // 1. Validate every item (aggregate duplicate product_ids so stock limits cannot be bypassed)
+      const requestedQtyMap = new Map();
+      const prodCache = new Map();
       for (const reqItem of items) {
         const qty = Number(reqItem.quantity);
         if (Number.isNaN(qty) || qty <= 0) {
           throw new Error('All item quantities must be greater than zero.');
         }
 
-        const prod = await tx.get('SELECT * FROM products WHERE product_id = ?', [Number(reqItem.product_id)]);
+        const pid = Number(reqItem.product_id);
+        let prod = prodCache.get(pid);
         if (!prod) {
-          throw new Error(`Product ID ${reqItem.product_id} was not found.`);
+          prod = await tx.get('SELECT * FROM products WHERE product_id = ?', [pid]);
+          if (!prod) {
+            throw new Error(`Product ID ${reqItem.product_id} was not found.`);
+          }
+          prodCache.set(pid, prod);
         }
+
+        const cumulativeQty = Number(((requestedQtyMap.get(pid) || 0) + qty).toFixed(3));
+        requestedQtyMap.set(pid, cumulativeQty);
+
         if (prod.status === 'Discontinued') {
           throw new Error(`"${prod.product_name}" is discontinued and cannot be sold.`);
         }
@@ -1683,9 +1726,9 @@ app.post('/api/sales/checkout', requireAuth, async (req, res) => {
             `Expired product blocked: "${prod.product_name}" expired on ${prod.expiry_date}. Remove it from the bill and adjust expired stock.`
           );
         }
-        if (Number(prod.quantity) < qty) {
+        if (Number(prod.quantity) < cumulativeQty) {
           throw new Error(
-            `Insufficient stock for "${prod.product_name}". Available: ${prod.quantity} ${prod.unit}, Requested: ${qty}.`
+            `Insufficient stock for "${prod.product_name}". Available: ${prod.quantity} ${prod.unit}, Requested: ${cumulativeQty}.`
           );
         }
 
@@ -1758,9 +1801,14 @@ app.post('/api/sales/checkout', requireAuth, async (req, res) => {
 
       const paymentStatus = balanceDue <= 0.01 ? 'Paid' : paidAmount > 0 ? 'Partial' : 'Unpaid';
 
-      // 4. Unique sequential invoice number
-      const countRow = await tx.get('SELECT COUNT(*) AS cnt FROM sales');
-      const invoiceNo = `${prefix}-${today.replace(/-/g, '')}-${String((countRow?.cnt || 0) + 1).padStart(4, '0')}`;
+      // 4. Unique sequential invoice number (collision-safe even after deletions)
+      const dayPrefix = `${prefix}-${today.replace(/-/g, '')}-`;
+      const existingInvoices = await tx.query('SELECT invoice_no FROM sales WHERE invoice_no LIKE ?', [`${dayPrefix}%`]);
+      const maxSeq = existingInvoices.reduce((mx, row) => {
+        const suffix = Number(String(row.invoice_no || '').slice(dayPrefix.length));
+        return Number.isFinite(suffix) && suffix > mx ? suffix : mx;
+      }, 0);
+      const invoiceNo = `${dayPrefix}${String(maxSeq + 1).padStart(4, '0')}`;
 
       const saleIns = await tx.run(
         `INSERT INTO sales (
@@ -1830,6 +1878,7 @@ app.post('/api/sales/checkout', requireAuth, async (req, res) => {
         );
 
         const nextQty = Number((Number(line.prod.quantity) - line.quantity).toFixed(3));
+        line.prod.quantity = nextQty;
         const nextStatus = computeProductStatus(nextQty, line.prod.min_stock, line.prod.status);
         await tx.run('UPDATE products SET quantity = ?, status = ?, updated_at = ? WHERE product_id = ?', [
           nextQty,
@@ -1965,7 +2014,7 @@ app.post('/api/sales/:id/refund', requireAuth, requireAdmin, async (req, res) =>
 // 10. EXPENSES
 // -----------------------------------------------------------------------------
 
-app.get('/api/expenses', requireAuth, async (req, res) => {
+app.get('/api/expenses', requireAuth, requireAdmin, async (req, res) => {
   try {
     const rows = await db.query(
       `SELECT e.*, u.full_name AS user_name
@@ -2054,7 +2103,9 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
     const yesterdaySalesRows = completedSales.filter((s) => s.sale_date.slice(0, 10) === yesterday);
 
     const todaySalesTotal = todaySalesRows.reduce((sum, s) => sum + Number(s.total_amount), 0);
+    const todayTaxTotal = todaySalesRows.reduce((sum, s) => sum + Number(s.tax_amount || 0), 0);
     const yesterdaySalesTotal = yesterdaySalesRows.reduce((sum, s) => sum + Number(s.total_amount), 0);
+    const yesterdayTaxTotal = yesterdaySalesRows.reduce((sum, s) => sum + Number(s.tax_amount || 0), 0);
 
     const sumByMethod = (rows, method) =>
       rows.filter((s) => s.payment_method === method).reduce((sum, s) => sum + Number(s.total_amount), 0);
@@ -2077,8 +2128,8 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
       0
     );
 
-    const todayNetProfit = todaySalesTotal - todayCOGS - todayExpenses;
-    const yesterdayNetProfit = yesterdaySalesTotal - yesterdayCOGS - yesterdayExpenses;
+    const todayNetProfit = (todaySalesTotal - todayTaxTotal) - todayCOGS - todayExpenses;
+    const yesterdayNetProfit = (yesterdaySalesTotal - yesterdayTaxTotal) - yesterdayCOGS - yesterdayExpenses;
 
     const products = await db.query(
       `SELECT p.*, c.category_name, s.supplier_name
@@ -2125,12 +2176,13 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
     const purSumRow = await db.get('SELECT COALESCE(SUM(total_amount), 0) AS total_purchases FROM purchases');
 
     const totalRevenueAll = completedSales.reduce((sum, s) => sum + Number(s.total_amount), 0);
+    const totalTaxAll = completedSales.reduce((sum, s) => sum + Number(s.tax_amount || 0), 0);
     const totalCOGSAll = completedSales.reduce((sum, s) => {
       const lines = itemsBySale.get(s.sale_id) || [];
       return sum + lines.reduce((ls, l) => ls + Number(l.cost_price) * Number(l.quantity), 0);
     }, 0);
     const totalExpensesAll = (await db.query('SELECT amount FROM expenses')).reduce((sum, e) => sum + Number(e.amount), 0);
-    const grossProfitAll = totalRevenueAll - totalCOGSAll;
+    const grossProfitAll = (totalRevenueAll - totalTaxAll) - totalCOGSAll;
     const netProfitAll = grossProfitAll - totalExpensesAll;
 
     // Sales growth %
@@ -2264,7 +2316,7 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
   }
 });
 
-app.get('/api/reports', requireAuth, async (req, res) => {
+app.get('/api/reports', requireAuth, requireAdmin, async (req, res) => {
   try {
     const today = getISTDate();
     const from = req.query.from || '1970-01-01';
@@ -2303,12 +2355,12 @@ app.get('/api/reports', requireAuth, async (req, res) => {
     );
     const customers = await db.query('SELECT * FROM customers ORDER BY outstanding_balance DESC');
 
-    // Profit & Loss
+    // Profit & Loss (exclude GST collected from gross profit so pass-through tax is not counted as profit)
     const totalRevenue = sales.reduce((sum, s) => sum + Number(s.total_amount), 0);
     const totalTaxCollected = sales.reduce((sum, s) => sum + Number(s.tax_amount), 0);
     const totalDiscounts = sales.reduce((sum, s) => sum + Number(s.discount_amount), 0);
     const totalCOGS = saleItems.reduce((sum, l) => sum + Number(l.cost_price) * Number(l.quantity), 0);
-    const grossProfit = totalRevenue - totalCOGS;
+    const grossProfit = (totalRevenue - totalTaxCollected) - totalCOGS;
     const totalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
     const netProfit = grossProfit - totalExpenses;
     const totalPurchasesAmount = purchases.reduce((sum, p) => sum + Number(p.total_amount), 0);
@@ -2323,6 +2375,7 @@ app.get('/api/reports', requireAuth, async (req, res) => {
           category_name: l.category_name,
           units_sold: 0,
           revenue: 0,
+          tax: 0,
           cogs: 0,
           gross_profit: 0,
         });
@@ -2330,8 +2383,9 @@ app.get('/api/reports', requireAuth, async (req, res) => {
       const row = prodSalesMap.get(l.product_id);
       row.units_sold += Number(l.quantity);
       row.revenue += Number(l.total_price);
+      row.tax += Number(l.tax_amount || 0);
       row.cogs += Number(l.cost_price) * Number(l.quantity);
-      row.gross_profit = row.revenue - row.cogs;
+      row.gross_profit = (row.revenue - row.tax) - row.cogs;
     }
 
     // Payment Method Report
